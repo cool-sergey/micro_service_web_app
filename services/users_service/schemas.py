@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, validator
 import re
 
 class UserRegistration(BaseModel):
@@ -16,5 +16,5 @@ class UserRegistration(BaseModel):
     def validate_phone(cls, v):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
-            raise ValueError('Телефон должен содержать минимум 10 цифр')
+            raise ValueError('Telephone number shoud have minimum 10 number')
         return f"+{phone}"  
