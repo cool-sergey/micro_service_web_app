@@ -7,7 +7,7 @@ from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 from database import get_db, SessionLocal
 from typing import Dict, Optional
-
+from models import User, UserRole
 
 
 SECRET_KEY = "test-secret-key-for-development-only"

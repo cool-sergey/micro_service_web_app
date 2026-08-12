@@ -8,8 +8,8 @@ class UserRole(str, enum.Enum):
     ORGANIZER = 'organizer'
     USER = 'user'
 
-class Users(Base):
-    __tablename__ = 'users'
+class User(Base):
+    __tablename__ = 'user'
 
     id = Column(Integer, primary_key = True, index = True)
     phone = Column(String, unique = True, index = True, nullable = False)
@@ -22,7 +22,7 @@ class Users(Base):
 
     role = Column(Enum(UserRole), default = UserRole.USER, nullable = False)
     is_verified = Column(Boolean, default = False)
-    creatrd_at = Column(DateTime(timezone=True), server_default=func.now())
+    created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     def __repr__(self):
         return f'<user {self.phone} ({self.role.value})>'

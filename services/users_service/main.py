@@ -8,9 +8,9 @@ from schemas import (
 
 ) 
 from database import engine, Base, get_db
-from models import UserRole, Users
+from models import UserRole, User
 from sms_service import SMSService
-from auth import get_password_hash, verify_password
+from auth import get_password_hash, verify_password, create_access_token
 from typing import Dict
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
@@ -33,7 +33,7 @@ async def register(
     db: Session = Depends(get_db),
 
 ):
-    existing_user = db.query(Users).filter(Users.phone == user_data.phone).first()
+    existing_user = db.query(User).filter(User.phone == user_data.phone).first()
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -52,7 +52,7 @@ async def register(
         'phone': user_data.phone
     }
 
-@app.poost('/verify')
+@app.post('/verify')
 async def verify(
     verify_data: VerifyCode,
     db: Session = Depends(get_db)
@@ -78,7 +78,7 @@ async def verify(
         )
     new_user = User(
         phone=verify_data.phone,
-        hashed_password=temp_data['hasdhed_password'],
+        hashed_password=temp_data['hashed_password'],
         role=UserRole.USER
     )
     db.add(new_user)
