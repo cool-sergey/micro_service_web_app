@@ -1,9 +1,10 @@
 from fastapi import (
-    FastAPI, HTTPException, Depends, 
+    FastAPI, HTTPException, Depends,
+    status, 
 
 )
 from schemas import (
-    UserRegistration,
+    UserRegistration, VerifyCode, UserProfileResponse,
 
 ) 
 from database import engine, Base, get_db
@@ -20,11 +21,11 @@ Base.metadata.create_all(bind=engine)
 
 sms_service = SMSService()
 
-temp_storage: Dict[str, dict] = {}
+temp_storage: Dict[str, dict] = {} # must be switched to redis
 
 @app.get('/')
 async def hello():
-    return {'message': "Hello"}
+    return {'new_web_app': "Secret_santa"}
 
 @app.post('/register')
 async def register(
@@ -47,8 +48,51 @@ async def register(
     }
     
     return {
-        'message': 'Код подтверждения отправлен',
+        'message': 'Verifications codes sent',
         'phone': user_data.phone
     }
 
+@app.poost('/verify')
+async def verify(
+    verify_data: VerifyCode,
+    db: Session = Depends(get_db)
+): 
+    if verify_data.phone not in temp_storage:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Сессия истекла. Начните регистрацию заново'
+        )
+    temp_data = temp_storage[verify_data.phone]
+
+    time_diff = datetime.now() - temp_data['created_at']
+    if time_diff > timedelta(minutes=5):
+        del temp_storage[verify_data.phone]
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Код истек. Запросите новый.'
+        )
+    if verify_data.code != temp_data['code']:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Неверный код'
+        )
+    new_user = User(
+        phone=verify_data.phone,
+        hashed_password=temp_data['hasdhed_password'],
+        role=UserRole.USER
+    )
+    db.add(new_user)
+    db.commit()
+    db.refresh(new_user)
     
+    del temp_storage[verify_data.phone]
+    access_token = create_access_token(
+        data={'sub': str(new_user.id)},
+        expires_delta=timedelta(minutes=30)
+    )
+    return {
+        'message': 'Регистрация успешна',
+        'access_token': access_token,
+        'token_type': 'bearer',
+        'user': UserProfileResponse.from_orm(new_user)
+    }
