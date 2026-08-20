@@ -5,12 +5,13 @@ from fastapi import (
 )
 from schemas import (
     UserRegistration, VerifyCode, UserProfileResponse,
-
+    UserLogin, UserProfileUpdate, ChangePhoneRequest,
+    ChangePhoneVerify, 
 ) 
 from database import engine, Base, get_db
 from models import UserRole, User
 from sms_service import SMSService
-from auth import get_password_hash, verify_password, create_access_token
+from auth import get_password_hash, verify_password, create_access_token, logout_user, get_current_user
 from typing import Dict
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
@@ -21,7 +22,11 @@ Base.metadata.create_all(bind=engine)
 
 sms_service = SMSService()
 
+
 temp_storage: Dict[str, dict] = {} # must be switched to redis
+
+# ADD REFRESH TOKEN
+
 
 @app.get('/')
 async def hello():
@@ -95,4 +100,111 @@ async def verify(
         'access_token': access_token,
         'token_type': 'bearer',
         'user': UserProfileResponse.from_orm(new_user)
+    }
+
+@app.post('/login')
+async def login(
+    login_data: UserLogin,
+    db: Session = Depends(get_db)
+):
+    user = db.query(User).filtter(User.phone == login_data.phone).first()
+    if not user or not verify_password(login_data.password, user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail='Неверный телефон или пароль',
+        )
+    token = create_access_token(
+        data={'sub': str(user.id)},
+        expires_delta=timedelta(minutes=30)
+    )
+    return {
+        'access_token': token,
+        'token_type': 'bearer',
+        'user_id': user.id,
+        'user_role': user.role
+    }
+
+@app.post('/logout')
+async def logout(
+    token: str = Depends(oauth2_scheme)
+):
+    return await logout_user(token)
+        
+@app.get('/profile/me', response_model=UserProfileResponse)
+async def get_my_profile(
+    current_user: User = Depends(get_current_user)
+):
+    return current_user
+
+@app.patch('/profile/me', response_model=UserProfileResponse)
+async def update_profile(
+    profile_data: UserProfileUpdate,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+): 
+    if profile_data.name is not None:
+        current_user.name = profile_data.name
+    if profile_data.bio is not None:
+        current_user.bio = profile_data.bio
+    if profile_data.email is not None:
+        current_user.email = profile_data.email
+    db.commit()
+    db.refresh(current_user)
+
+    return current_user
+
+@app.post('profile/change-phone/request')
+async def request_phone_change(
+    change_data: ChangePhoneRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    existinf_user = db.query(User).filter(User.phone == data.new_phone).first()
+    if existinf_user:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Этот нормер телефона уже исспользуется'
+        )
+    code = sms_service.send_code(change_data.new_phone)
+    temp_storage[f'change:{current_user.phone}'] = {
+        'new_phone': change_data.new_phone,
+        'code': code,
+        'changed_at': datetime.now()
+    }
+
+    return{
+        'message': 'Код подтверждения отправлен на новый номер телефона'
+    }
+
+@app.post('profile/change-phone/verify')
+async def verify_change_phone(
+    verify_data: ChangePhoneVerify,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    key = f'change{current_user.phone}'
+    if key not in temp_storage:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Сессия смены телефона не найден'
+        )
+    temp_data = temp_storage[key]
+    if verify_data.code != temp_data['code']:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Неверный код'
+        )
+    if datetime.now() - temp_data['changed_at'] > timedelta(minutes=5):
+        del temp_storage[key]
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Код истек'
+        )
+    current_user.phone = temp_data['new_phone']
+    db.commit()
+    del temp_storage[key]
+
+    return{
+        'message': 'Номер телефона успешно изменен',
+        'new_phone': current_user.phone
     }

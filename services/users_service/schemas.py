@@ -41,3 +41,29 @@ class UserProfileResponse(BaseModel):
     created_at: datetime 
     
     model_config = ConfigDict(from_attributes=True)
+
+class UserLogin(BaseModel):
+    phone: str
+    password: str = Field(..., min_length=4)
+
+    @validator('phone')
+    def validate_phone(cls, v):
+        phone = re.sub(r'\D', '', v)
+        if len(phone) < 10:
+            raise ValueError('Telephone number shoud have minimum 10 number')
+        return f"+{phone}"  
+
+class UserProfileUpdate(BaseModel):
+    name: Optional[str] = Field(None, min_length=1, max_length=100)
+    bio: Optional[str] = Field(None, max_length=500)
+    email: Optional[EmailStr] = None
+
+class ChangePhoneRequest(BaseModel):
+    new_phone: str
+
+    @validator('new_phone')
+    def validate_phone(cls, v):
+        phone = re.sub(r'\D', '', v)
+        if len(phone) < 10:
+            raise ValueError('Телефон должен содержать минимум 10 цифр')
+        return f"+{phone}"
