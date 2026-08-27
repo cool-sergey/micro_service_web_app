@@ -67,3 +67,17 @@ class ChangePhoneRequest(BaseModel):
         if len(phone) < 10:
             raise ValueError('Телефон должен содержать минимум 10 цифр')
         return f"+{phone}"
+class ChangePhoneVerify(BaseModel):
+    new_phone: str
+    code: str = Field(..., min_length=6, max_length=6)
+
+class ChangePassword(BaseModel):
+    current_password: str
+    new_password: str = Field(..., min_length=4)
+    confirm_password: str
+
+    @validator('confirm_password')
+    def password_match(cls, v, values):
+        if 'new_password' in values and v != values['new_password']:
+            raise ValueError('Новые пароли не совпадают')
+        return v

@@ -14,6 +14,7 @@ SECRET_KEY = "test-secret-key-for-development-only"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 blacklisted_tokens: Dict[str, datetime] = {}
+# change to Redis, for all service should be only one 
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
 

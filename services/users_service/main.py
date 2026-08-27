@@ -6,8 +6,9 @@ from fastapi import (
 from schemas import (
     UserRegistration, VerifyCode, UserProfileResponse,
     UserLogin, UserProfileUpdate, ChangePhoneRequest,
-    ChangePhoneVerify, 
-) 
+    ChangePhoneVerify, ChangePassword, 
+)
+import os 
 from database import engine, Base, get_db
 from models import UserRole, User
 from sms_service import SMSService
@@ -15,6 +16,9 @@ from auth import get_password_hash, verify_password, create_access_token, logout
 from typing import Dict
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
+from create_admin import create_admin
+
+
 
 app = FastAPI(title="User Profile API")
 
@@ -22,11 +26,20 @@ Base.metadata.create_all(bind=engine)
 
 sms_service = SMSService()
 
+os.makedirs("uploads/avatars", exist_ok=True)
+
+app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+
 
 temp_storage: Dict[str, dict] = {} # must be switched to redis
 
 # ADD REFRESH TOKEN
 
+
+@app.on_event("startup")
+def startup_event():
+    create_admin()
+    print("Приложение запущено")
 
 @app.get('/')
 async def hello():
@@ -153,7 +166,62 @@ async def update_profile(
 
     return current_user
 
-@app.post('profile/change-phone/request')
+@app.post("/profile/avatar")
+async def upload_avatar(
+    file: UploadFile = File(...),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):    
+    if not file.content_type.startswith("image/"):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Можно загружать только изображения"
+        )
+    
+    file.file.seek(0, 2)
+    file_size = file.file.tell()
+    file.file.seek(0)
+    
+    if file_size > 5 * 1024 * 1024:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Файл слишком большой (макс 5MB)"
+        )
+    
+    file_extension = os.path.splitext(file.filename)[1]
+    file_name = f"{uuid.uuid4()}{file_extension}"
+    file_path = f"uploads/avatars/{file_name}"
+    
+    with open(file_path, "wb") as buffer:
+        shutil.copyfileobj(file.file, buffer)
+    avatar_url = f"/uploads/avatars/{file_name}"    
+    if current_user.avatar_url:
+        old_file = current_user.avatar_url.lstrip("/")
+        if os.path.exists(old_file):
+            os.remove(old_file)    
+    current_user.avatar_url = avatar_url
+    db.commit()
+    
+    return {
+        "message": "Аватарка успешно загружена",
+        "avatar_url": avatar_url
+    }
+
+@app.delete("/profile/avatar")
+async def delete_avatar(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):    
+    if current_user.avatar_url:
+        file_path = current_user.avatar_url.lstrip("/")
+        if os.path.exists(file_path):
+            os.remove(file_path)
+        current_user.avatar_url = None
+        db.commit()
+    
+    return {"message": "Аватарка удалена"}
+
+@app.post('/profile/change-phone/request')
 async def request_phone_change(
     change_data: ChangePhoneRequest,
     current_user: User = Depends(get_current_user),
@@ -176,7 +244,7 @@ async def request_phone_change(
         'message': 'Код подтверждения отправлен на новый номер телефона'
     }
 
-@app.post('profile/change-phone/verify')
+@app.post('/profile/change-phone/verify')
 async def verify_change_phone(
     verify_data: ChangePhoneVerify,
     current_user: User = Depends(get_current_user),
@@ -208,3 +276,63 @@ async def verify_change_phone(
         'message': 'Номер телефона успешно изменен',
         'new_phone': current_user.phone
     }
+
+@app.post('/profile/change-password')
+async def change_password(
+    data: ChangePassword,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    if not verify_password(data.current_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Неверный текущий пароль'
+        )
+    if verify_password(data.new_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detatal='Новый пароль должен отличаться от старого'
+        )
+    current_user.hashed_password=get_password_hash(data.new_password)
+    db.commit()
+
+    return {'message': 'Пароль успешно изменен'}
+
+@app.get('/admin/users')
+async def get_all_users(
+    skip: int = 0,
+    limit: int = 100,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    if current_user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail='Недостаточно прав'
+        )
+    users = db.query(User).offset(skip).limit(limit).all()
+
+    return [UserProfileResponse.from_orm(user) for user in users]
+
+@app.patch('/admin/{user_id}/make-organier')
+async def makke_organizer(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user)
+):
+    if current_user != UserRole.ADMIN:
+        raise HTTPException(
+            status_code= status.HTTP_403_FORBIDDEN,
+            detail='Недостаточно прав'
+        )
+    user = db.query(User).filter(User.id == user_id).first()
+
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='Пользователь не найден'
+        )
+    user.role = UserRole.ORGANIZER
+    db.commit()
+
+    return {'message': f'пользователь {user.phone} назначен организатором'}

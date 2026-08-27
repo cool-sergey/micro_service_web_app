@@ -4,7 +4,7 @@ from database import Base
 import enum
 
 class UserRole(str, enum.Enum):
-    SUPERADMIN = 'superadmin'
+    ADMIN = 'admin'
     ORGANIZER = 'organizer'
     USER = 'user'
 
