@@ -1,4 +1,4 @@
-from pydantic import BaseModel, Field, validator, ConfigDict
+from pydantic import BaseModel, Field, validator, ConfigDict, EmailStr
 import re
 from typing import Optional
 from enum import Enum
@@ -25,7 +25,7 @@ class UserRegistration(BaseModel):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
             raise ValueError('Telephone number shoud have minimum 10 number')
-        return f"+{phone}"  
+        return f"{phone}"  
 
 class VerifyCode(BaseModel):
     phone: str

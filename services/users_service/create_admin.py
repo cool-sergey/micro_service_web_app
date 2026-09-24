@@ -7,11 +7,11 @@ def create_admin():
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
     try:
-        admin = db.query(User).filter(User.role == UserRole.SUPERADMIN).first()
+        admin = db.query(User).filter(User.role == UserRole.ADMIN).first()
         
-        if superadmin:
+        if admin:
             print("Админ уже существует:")
-            print(f"   ID: {sadmin.id}")
+            print(f"   ID: {admin.id}")
             print(f"   Телефон: {admin.phone}")
             return admin
         
@@ -25,7 +25,6 @@ def create_admin():
             hashed_password=hashed_password,
             role=UserRole.ADMIN,
             is_verified=True,
-            is_active=True,
             name="Admin"
         )
         

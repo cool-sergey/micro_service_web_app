@@ -132,7 +132,7 @@ def delet_wishlist(
 @app.post('/wishlists/{wishlist_id}/items', response_model=WishlistItemResponse)
 def create_item(
     wishlist_id: int,
-    item_data: WishlistItemResponse,
+    item_data: Wish,
     db: Session = Depends(get_db),
     user_id: int = Depends(get_current_user_id)
 ):
@@ -153,5 +153,92 @@ def create_item(
     db.add(item)
     db.commit()
     db.refresh(item)
-    
+
     return item
+
+@app.patch('/wishlists/items/{item_id}', response_model=WishlistItemResponse)
+def update_item(
+    item_id: int,
+    item_data: WishlistItemCreate,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_current_user_id)
+):
+    item = db.query(WishlistItem).join(Wishlist).filter(
+        WishlistItem.id == item_id,
+        Wishlist.user_id == user_id
+    ).first()
+
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail = 'Item не найден'
+        )
+    for field, value in item_data.dict().items():
+        setattr(item,field,value)
+
+    db.commit()
+    db.refresh(item)
+    return item
+
+@app.delete('/wishlist/items/{items_id}')
+def delete_item(
+    item_id: int,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_current_user_id)
+):
+    item = db.query(WishlitItem).join(Wishlist).filter(
+        WishlistIte.id == item_id,
+        Wishlist.user_id == user_id
+    ).first()
+
+    if not item:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='Item не найден'
+        )
+    db.delete(item)
+    db.commit()
+
+    return {'message': 'Item удален'}
+
+@app.post('/wishlist/{wishlist_id}/set_primary')
+def set_primary_wishlist(
+    wishlist_id: int,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_current_user_id)
+):
+    wishlist = db.query(wishlist).filter(
+        Wishlist.id == wishlist_id, 
+        Wishlist.user_id == user_id
+    )
+
+    if not wishlist:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail = 'Wishlist не найден'
+        )
+    db.query(Wishlist).filter(
+        Wishlist.user_id == user_id,
+        Wishlist.is_primary == True
+    ).update({'is_primary':False})
+
+    wishlist.is_primary = True
+    db.commit()
+    return {'message':'Основной wishlist установлен'}
+
+@app.get('/wishlist/primary', response_model=WishListResponse)
+def get_primary_wishlist(
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_current_user_id)
+):
+    wishlist = db.query(wishlist).filter(
+        Wishlist.user_id ==user_id,
+        Wishlist.is_primary == True
+    ).first()
+
+    if not wishlist:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='Основной вишлист не найден'
+        )
+    return wishlist

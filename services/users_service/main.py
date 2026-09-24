@@ -1,23 +1,30 @@
 from fastapi import (
     FastAPI, HTTPException, Depends,
-    status, 
-
+    status, UploadFile, File
+)
+from auth import (
+    get_password_hash, verify_password,
+    create_access_token, logout_user,
+    get_current_user, security, HTTPAuthorizationCredentials
 )
 from schemas import (
     UserRegistration, VerifyCode, UserProfileResponse,
     UserLogin, UserProfileUpdate, ChangePhoneRequest,
     ChangePhoneVerify, ChangePassword, 
 )
-import os 
 from database import engine, Base, get_db
 from models import UserRole, User
 from sms_service import SMSService
-from auth import get_password_hash, verify_password, create_access_token, logout_user, get_current_user
+
+from fastapi.staticfiles import StaticFiles
+
+import os 
 from typing import Dict
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from create_admin import create_admin
-
+import uuid
+import shutil
 
 
 app = FastAPI(title="User Profile API")
@@ -45,7 +52,7 @@ def startup_event():
 async def hello():
     return {'new_web_app': "Secret_santa"}
 
-@app.post('/register')
+@app.post('/register', tags=['enter'])
 async def register(
     user_data: UserRegistration,
     db: Session = Depends(get_db),
@@ -70,7 +77,7 @@ async def register(
         'phone': user_data.phone
     }
 
-@app.post('/verify')
+@app.post('/verify', tags=['enter'])
 async def verify(
     verify_data: VerifyCode,
     db: Session = Depends(get_db)
@@ -115,12 +122,12 @@ async def verify(
         'user': UserProfileResponse.from_orm(new_user)
     }
 
-@app.post('/login')
+@app.post('/login', tags=['enter'])
 async def login(
     login_data: UserLogin,
     db: Session = Depends(get_db)
 ):
-    user = db.query(User).filtter(User.phone == login_data.phone).first()
+    user = db.query(User).filter(User.phone == login_data.phone).first()
     if not user or not verify_password(login_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -139,17 +146,25 @@ async def login(
 
 @app.post('/logout')
 async def logout(
-    token: str = Depends(oauth2_scheme)
+    credentials: HTTPAuthorizationCredentials = Depends(security)
 ):
-    return await logout_user(token)
+    return await logout_user(credentials.credentials)
         
-@app.get('/profile/me', response_model=UserProfileResponse)
+@app.get(
+    '/profile/me',
+    response_model=UserProfileResponse,
+    tags=['profile']
+)
 async def get_my_profile(
     current_user: User = Depends(get_current_user)
 ):
     return current_user
 
-@app.patch('/profile/me', response_model=UserProfileResponse)
+@app.patch(
+    '/profile/me',
+    response_model=UserProfileResponse,
+    tags=['profile']
+)
 async def update_profile(
     profile_data: UserProfileUpdate,
     current_user: User = Depends(get_current_user),
@@ -166,7 +181,7 @@ async def update_profile(
 
     return current_user
 
-@app.post("/profile/avatar")
+@app.post("/profile/avatar", tags=['profile'])
 async def upload_avatar(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
@@ -207,7 +222,7 @@ async def upload_avatar(
         "avatar_url": avatar_url
     }
 
-@app.delete("/profile/avatar")
+@app.delete("/profile/avatar", tags=['profile'])
 async def delete_avatar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
@@ -221,7 +236,7 @@ async def delete_avatar(
     
     return {"message": "Аватарка удалена"}
 
-@app.post('/profile/change-phone/request')
+@app.post('/profile/change-phone/request', tags=['profile'])
 async def request_phone_change(
     change_data: ChangePhoneRequest,
     current_user: User = Depends(get_current_user),
@@ -244,7 +259,7 @@ async def request_phone_change(
         'message': 'Код подтверждения отправлен на новый номер телефона'
     }
 
-@app.post('/profile/change-phone/verify')
+@app.post('/profile/change-phone/verify', tags=['profile'])
 async def verify_change_phone(
     verify_data: ChangePhoneVerify,
     current_user: User = Depends(get_current_user),
@@ -277,7 +292,7 @@ async def verify_change_phone(
         'new_phone': current_user.phone
     }
 
-@app.post('/profile/change-password')
+@app.post('/profile/change-password', tags=['profile'])
 async def change_password(
     data: ChangePassword,
     current_user: User = Depends(get_current_user),
@@ -298,7 +313,7 @@ async def change_password(
 
     return {'message': 'Пароль успешно изменен'}
 
-@app.get('/admin/users')
+@app.get('/admin/users', tags=['admin'])
 async def get_all_users(
     skip: int = 0,
     limit: int = 100,
@@ -314,7 +329,7 @@ async def get_all_users(
 
     return [UserProfileResponse.from_orm(user) for user in users]
 
-@app.patch('/admin/{user_id}/make-organier')
+@app.patch('/admin/{user_id}/make-organier',tags=['admin'])
 async def makke_organizer(
     user_id: int,
     db: Session = Depends(get_db),

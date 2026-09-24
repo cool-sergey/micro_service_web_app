@@ -3,7 +3,7 @@ from datetime import datetime, timedelta
 import jwt
 from jwt import PyJWTError
 from fastapi import HTTPException, status, Depends
-from fastapi.security import OAuth2PasswordBearer
+from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from sqlalchemy.orm import Session
 from database import get_db, SessionLocal
 from typing import Dict, Optional
@@ -13,11 +13,11 @@ from models import User, UserRole
 SECRET_KEY = "test-secret-key-for-development-only"
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
+
 blacklisted_tokens: Dict[str, datetime] = {}
 # change to Redis, for all service should be only one 
 
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/api/login")
-
+security = HTTPBearer()
 
 def get_password_hash(password: str)->str:
     if isinstance(password, (int,float)):
@@ -65,9 +65,10 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     return encode_jwt
 
 async def get_current_user(
-    token: str = Depends(oauth2_scheme),
+    credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
+    token = credentials.credentials
     if is_token_blacklisted(token):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -93,15 +94,13 @@ async def get_current_user(
     return user
 
 
-async def logout_user(token: str = Depends(oauth2_scheme)):
+async def logout_user(token: str):
     try:
         payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
         exp = payload.get('exp')
-
         if exp:
             blacklisted_tokens[token] = datetime.fromtimestamp(exp)
-        return {'message': ' Успешный выход из системы'}
-
+        return {'message': 'Успешный выход из системы'}
     except Exception as e:
         print(f'Ошибка при logout: {e}')
         return {'message': 'Выход выполнен'}

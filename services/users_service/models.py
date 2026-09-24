@@ -21,7 +21,6 @@ class User(Base):
     email = Column(String, nullable = True)
 
     role = Column(Enum(UserRole), default = UserRole.USER, nullable = False)
-    is_verified = Column(Boolean, default = False)
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     
     def __repr__(self):
