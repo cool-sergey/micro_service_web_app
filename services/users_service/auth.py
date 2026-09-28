@@ -48,13 +48,12 @@ def is_token_blacklisted(token: str) -> bool:
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     user_id = data.get('sub')
-
-    if user_id:
-        db = SessionLocal()
-        user = db.query(User).filter(User.id == int(user_id)).first()
-        if user:
-            to_encode['role'] = user.role.value
-        db.close()
+    
+    db = SessionLocal()
+    user = db.query(User).filter(User.id == int(user_id)).first()
+    if user:
+        to_encode['role'] = user.role.value
+    db.close()
     
     if expires_delta:
         expire = datetime.utcnow() + expires_delta

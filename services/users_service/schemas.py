@@ -5,7 +5,7 @@ from enum import Enum
 from datetime import datetime
 
 class UserRoleEnum(str, Enum):
-    SUPERADMIN = "superadmin"
+    ADMIN = "admin"
     ORGANIZER = "organizer"
     USER = "user"
 

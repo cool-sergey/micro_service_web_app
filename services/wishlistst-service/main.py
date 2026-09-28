@@ -2,12 +2,13 @@ from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List
+import datetime
 
 from auth import get_current_user, get_current_user_id
 from database import engine, Base, get_db
 from schemas import (
     WishlistItemResponse, WishListResponse, WishlistUpdate,
-    
+    WishlistCreate, WishlistCreateResponse,
 )
 Base.metadata.create_all(bind=engine)
 
@@ -21,7 +22,44 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-@app.get('/wishlists', response_model=List[WishlistResponse])
+@app.post(
+    '/wishlists',
+    tags=['CRUD'],
+    response_model = WishlistCreat,
+    tatus_code=status.HTTP_201_CREATED
+)
+def create_wishlist(
+    data: WishlistCreate,
+    db: Session = Depends(get_db),
+    user_id: int = Depends(get_current_user_id)
+):
+    wishlist = db.query(Wishlist).filter(
+        Wishlist.name == data.name,
+        Wishlist.user_id == user_id
+        ).first()
+    if wishlist:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='У вас уже есть вишлист с таким именем'
+        )
+    new_wishlist = Wishlist(
+        user_id = user_id,
+        name = data.name,
+        description = data.description,
+        created_at = datetime.now()
+    )
+    db.add(new_wishlist)
+    db.commit()
+    
+    return new_wishlist
+
+    
+
+@app.get(
+    '/wishlists',
+    response_model=List[WishlistResponse],
+    tags=['CRUD']
+)
 def get_my_wishlists(
     db: Session = Depends(get_db),
     user_id: int = Depends(get_current_user_id)
@@ -29,7 +67,11 @@ def get_my_wishlists(
     wishlists = db.query(Wishlist).filter(Wishlist.user_id == user_id).all()
     return wishlists
 
-@app.get('/wishlists/{wishlist_id}', response_model=WishListResponse)
+@app.get(
+    '/wishlists/{wishlist_id}',
+    response_model=WishListResponse,
+    tags=['CRUD']
+)
 def get_wishlist(
     wishlist_id: int,
     db: Session = Depends(get_db),
@@ -47,7 +89,11 @@ def get_wishlist(
         )
     return wishlist
 
-@app.patch('/wishlists/{wishlist_id}', response_model=WishListResponse)
+@app.patch(
+    '/wishlists/{wishlist_id}',
+    response_model=WishListResponse,
+    tags=['CRUD']
+)
 def update_wishlist(
     wishlist_id: int,
     wishlist_data: WishlistUpdate,
@@ -106,7 +152,10 @@ def get_wishlist_public(
         ]
     }
 
-@app.delete('/wishlist/{wishlist_id}')
+@app.delete(
+    '/wishlist/{wishlist_id}',
+    tags=['CRUD']
+)
 def delet_wishlist(
     wishlist: int,
     db: Session = Depends(get_db),
@@ -129,10 +178,14 @@ def delet_wishlist(
         'message': 'Wishlist удален'
     }
 
-@app.post('/wishlists/{wishlist_id}/items', response_model=WishlistItemResponse)
+@app.post(
+    '/wishlists/{wishlist_id}/items',
+    response_model=WishlistItemResponse,
+    tags=['items']
+)
 def create_item(
     wishlist_id: int,
-    item_data: Wish,
+    item_data: Wishlist, #############
     db: Session = Depends(get_db),
     user_id: int = Depends(get_current_user_id)
 ):
@@ -156,7 +209,11 @@ def create_item(
 
     return item
 
-@app.patch('/wishlists/items/{item_id}', response_model=WishlistItemResponse)
+@app.patch(
+    '/wishlists/items/{item_id}',
+    response_model=WishlistItemResponse,
+    tags=['items']
+)
 def update_item(
     item_id: int,
     item_data: WishlistItemCreate,
@@ -180,7 +237,10 @@ def update_item(
     db.refresh(item)
     return item
 
-@app.delete('/wishlist/items/{items_id}')
+@app.delete(
+    '/wishlist/items/{items_id}',
+    tags=['items']
+)
 def delete_item(
     item_id: int,
     db: Session = Depends(get_db),
@@ -201,7 +261,10 @@ def delete_item(
 
     return {'message': 'Item удален'}
 
-@app.post('/wishlist/{wishlist_id}/set_primary')
+@app.post(
+    '/wishlist/{wishlist_id}/set_primary',
+    tags=['CRUD']
+)
 def set_primary_wishlist(
     wishlist_id: int,
     db: Session = Depends(get_db),
@@ -226,7 +289,10 @@ def set_primary_wishlist(
     db.commit()
     return {'message':'Основной wishlist установлен'}
 
-@app.get('/wishlist/primary', response_model=WishListResponse)
+@app.get(
+    '/wishlist/primary',
+    response_model=WishListResponse,
+    tags=['CRUD'])
 def get_primary_wishlist(
     db: Session = Depends(get_db),
     user_id: int = Depends(get_current_user_id)

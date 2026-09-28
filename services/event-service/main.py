@@ -42,9 +42,9 @@ def chech_event_access(event_id: int, user_id: int, db:Session):
         )
     return event
     
-async def get_user_from_service(
-    if user_id in user_cache:
-        return user_cache[user_id]
-    async with httpx.Async
+# async def get_user_from_service(
+#     if user_id in user_cache:
+#         return user_cache[user_id]
+#     async with httpx.Async
 
-):
+# ):
