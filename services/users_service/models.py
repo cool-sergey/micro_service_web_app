@@ -5,7 +5,6 @@ import enum
 
 class UserRole(str, enum.Enum):
     ADMIN = 'admin'
-    ORGANIZER = 'organizer'
     USER = 'user'
 
 class User(Base):

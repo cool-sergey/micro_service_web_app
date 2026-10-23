@@ -6,7 +6,6 @@ from datetime import datetime
 
 class UserRoleEnum(str, Enum):
     ADMIN = "admin"
-    ORGANIZER = "organizer"
     USER = "user"
 
 class UserRegistration(BaseModel):

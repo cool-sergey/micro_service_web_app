@@ -24,7 +24,6 @@ def create_admin():
             phone=admin_phone,
             hashed_password=hashed_password,
             role=UserRole.ADMIN,
-            is_verified=True,
             name="Admin"
         )
         
