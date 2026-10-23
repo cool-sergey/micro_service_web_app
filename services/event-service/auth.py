@@ -1,6 +1,6 @@
 from datetime import datetime, timedelta
 from typing import Optional, Dict
-from jose import JWTError, jwt
+# from jose import JWTError, jwt
 from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer
 
@@ -8,7 +8,6 @@ SECRET_KEY = "test-secret-key-for-development-only"
 ALGORITHM = "HS256"
 
 security = HTTPBearer()
-oauth2_scheme = security  
 blacklisted_tokens: Dict[str, datetime] = {}
 
 def verify_token(token: str) -> dict:

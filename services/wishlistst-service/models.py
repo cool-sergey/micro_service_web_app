@@ -21,7 +21,7 @@ class Wishlist(Base):
 class WishListItem(Base):
     __tablename__ = 'wishlist_items'
 
-    id = Column(integer, primary_key=True)
+    id = Column(Integer, primary_key=True)
     wishlist_id = Column(Integer, ForeignKey('wishlist.id', ondelete='CASCADE'))
     name = Column(String, nullable=False)
     link = Column(String, nullable=True)

@@ -3,15 +3,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List, Optional
 from datetime import datetime
-import random
 import httpx
 
 
 from database import engine, Base, get_db
-from schemas import (
-    fdsfsdf,
-)
-from auth import get_current_user_id,get_current_user_role, oauth2_scheme
+# from schemas import (
+    
+# )
+from auth import get_current_user_id,get_current_user_role
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title='Event service')
@@ -26,14 +25,14 @@ app.add_middleware(
 
 user_cache = {} # MUST CHANGE TO REDIS
 
-def chech_organizer(user_id: int, event: Event):
+def check_organizer(user_id: int, event: Event):
     if event.organizer_id != user_id:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail = 'Только организатор может выполнить это действие'
         )
 
-def chech_event_access(event_id: int, user_id: int, db:Session):
+def check_event_access(event_id: int, user_id: int, db:Session):
     event = db.query(Event).filter(Event.id == event_id).first()
     if not event:
         raise HTTPException(

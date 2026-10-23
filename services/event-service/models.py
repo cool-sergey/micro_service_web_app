@@ -14,7 +14,8 @@ class Event(Base):
     )
     title: Mapped[str] = mapped_column(String(255), nullable=False)
     event_date: Mapped[datetime] = mapped_column(DateTime, nullable=False)
-    
+    created_by: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
+
     members: Mapped[list["EventMember"]] = relationship(
         back_populates="event",
         cascade="all, delete-orphan"
@@ -33,8 +34,8 @@ class EventMember(Base):
         nullable=False
     )
     
-    user_id: Mapped[str] = mapped_column(
-        String(36),
+    user_id: Mapped[int] = mapped_column(
+        Integer,
         nullable=False
     )
     

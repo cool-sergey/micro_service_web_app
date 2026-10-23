@@ -3,3 +3,6 @@ __pycache__/
 .vscode/
 users.db
 uploads
+.env
+test_service_A
+test_service_B
