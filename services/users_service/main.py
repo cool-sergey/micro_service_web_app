@@ -27,15 +27,15 @@ import uuid
 import shutil
 
 
-app = FastAPI(title="User Profile API")
+app = FastAPI(title='User Profile API')
 
 Base.metadata.create_all(bind=engine)
 
 sms_service = SMSService()
 
-os.makedirs("uploads/avatars", exist_ok=True)
+os.makedirs('uploads/avatars', exist_ok=True)
 
-app.mount("/uploads", StaticFiles(directory="uploads"), name="uploads")
+app.mount('/uploads', StaticFiles(directory='uploads'), name='uploads')
 
 
 temp_storage: Dict[str, dict] = {} # must be switched to redis
@@ -43,14 +43,14 @@ temp_storage: Dict[str, dict] = {} # must be switched to redis
 # ADD REFRESH TOKEN
 
 
-@app.on_event("startup")
+@app.on_event('startup')
 def startup_event():
     create_admin()
-    print("Приложение запущено")
+    print('Приложение запущено')
 
 @app.get('/')
 async def hello():
-    return {'new_web_app': "Secret_santa"}
+    return {'new_web_app': 'Secret_santa'}
 
 @app.post('/register', tags=['enter'])
 async def register(
@@ -62,7 +62,7 @@ async def register(
     if existing_user:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Phone number has already enrolled"
+            detail='Phone number has already enrolled'
         )
     code  = sms_service.send_code(user_data.phone)
     hashed_password = get_password_hash(user_data.password)
@@ -77,7 +77,11 @@ async def register(
         'phone': user_data.phone
     }
 
-@app.post('/verify', tags=['enter'])
+@app.post(
+    '/verify',
+    tags=['enter'],
+    status_code=201    
+)
 async def verify(
     verify_data: VerifyCode,
     db: Session = Depends(get_db)
@@ -181,16 +185,16 @@ async def update_profile(
 
     return current_user
 
-@app.post("/profile/avatar", tags=['profile'])
+@app.post('/profile/avatar', tags=['profile'])
 async def upload_avatar(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):    
-    if not file.content_type.startswith("image/"):
+    if not file.content_type.startswith('image/'):
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Можно загружать только изображения"
+            detail='Можно загружать только изображения'
         )
     
     file.file.seek(0, 2)
@@ -200,41 +204,41 @@ async def upload_avatar(
     if file_size > 5 * 1024 * 1024:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="Файл слишком большой (макс 5MB)"
+            detail='Файл слишком большой (макс 5MB)'
         )
     
     file_extension = os.path.splitext(file.filename)[1]
-    file_name = f"{uuid.uuid4()}{file_extension}"
-    file_path = f"uploads/avatars/{file_name}"
+    file_name = f'{uuid.uuid4()}{file_extension}'
+    file_path = f'uploads/avatars/{file_name}'
     
-    with open(file_path, "wb") as buffer:
+    with open(file_path, 'wb') as buffer:
         shutil.copyfileobj(file.file, buffer)
-    avatar_url = f"/uploads/avatars/{file_name}"    
+    avatar_url = f'/uploads/avatars/{file_name}'    
     if current_user.avatar_url:
-        old_file = current_user.avatar_url.lstrip("/")
+        old_file = current_user.avatar_url.lstrip('/')
         if os.path.exists(old_file):
             os.remove(old_file)    
     current_user.avatar_url = avatar_url
     db.commit()
     
     return {
-        "message": "Аватарка успешно загружена",
-        "avatar_url": avatar_url
+        'message': 'Аватарка успешно загружена',
+        'avatar_url': avatar_url
     }
 
-@app.delete("/profile/avatar", tags=['profile'])
+@app.delete('/profile/avatar', tags=['profile'])
 async def delete_avatar(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):    
     if current_user.avatar_url:
-        file_path = current_user.avatar_url.lstrip("/")
+        file_path = current_user.avatar_url.lstrip('/')
         if os.path.exists(file_path):
             os.remove(file_path)
         current_user.avatar_url = None
         db.commit()
     
-    return {"message": "Аватарка удалена"}
+    return {'message': 'Аватарка удалена'}
 
 @app.post('/profile/change-phone/request', tags=['profile'])
 async def request_phone_change(

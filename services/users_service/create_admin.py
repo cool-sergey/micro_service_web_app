@@ -10,13 +10,13 @@ def create_admin():
         admin = db.query(User).filter(User.role == UserRole.ADMIN).first()
         
         if admin:
-            print("Админ уже существует:")
-            print(f"   ID: {admin.id}")
-            print(f"   Телефон: {admin.phone}")
+            print('Админ уже существует:')
+            print(f'   ID: {admin.id}')
+            print(f'   Телефон: {admin.phone}')
             return admin
         
-        admin_phone = "+79991112233"
-        admin_password = "admin123456"
+        admin_phone = '+79991112233'
+        admin_password = 'admin123456'
         
         hashed_password = get_password_hash(admin_password)
         
@@ -24,25 +24,25 @@ def create_admin():
             phone=admin_phone,
             hashed_password=hashed_password,
             role=UserRole.ADMIN,
-            name="Admin"
+            name='Admin'
         )
         
         db.add(admin)
         db.commit()
         db.refresh(admin)
         
-        print("\n" + "="*50)
-        print("АДМИН СОЗДАН!")
-        print("="*50)
-        print(f"   ID: {admin.id}")
-        print(f"   Телефон: {admin_phone}")
-        print(f"   Пароль: {admin_password}")
-        print("="*50 + "\n")
+        print('\n' + '='*50)
+        print('АДМИН СОЗДАН!')
+        print('='*50)
+        print(f'   ID: {admin.id}')
+        print(f'   Телефон: {admin_phone}')
+        print(f'   Пароль: {admin_password}')
+        print('='*50 + '\n')
         
         return admin
         
     except Exception as e:
-        print(f"Ошибка при создании админа: {e}")
+        print(f'Ошибка при создании админа: {e}')
         db.rollback()
         return None
         

@@ -5,8 +5,8 @@ from enum import Enum
 from datetime import datetime
 
 class UserRoleEnum(str, Enum):
-    ADMIN = "admin"
-    USER = "user"
+    ADMIN = 'admin'
+    USER = 'user'
 
 class UserRegistration(BaseModel):
     phone: str
@@ -24,7 +24,7 @@ class UserRegistration(BaseModel):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
             raise ValueError('Telephone number shoud have minimum 10 number')
-        return f"{phone}"  
+        return f'{phone}'  
 
 class VerifyCode(BaseModel):
     phone: str
@@ -50,7 +50,7 @@ class UserLogin(BaseModel):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
             raise ValueError('Telephone number shoud have minimum 10 number')
-        return f"+{phone}"  
+        return f'+{phone}'  
 
 class UserProfileUpdate(BaseModel):
     name: Optional[str] = Field(None, min_length=1, max_length=100)
@@ -65,7 +65,7 @@ class ChangePhoneRequest(BaseModel):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
             raise ValueError('Телефон должен содержать минимум 10 цифр')
-        return f"+{phone}"
+        return f'+{phone}'
 class ChangePhoneVerify(BaseModel):
     new_phone: str
     code: str = Field(..., min_length=6, max_length=6)

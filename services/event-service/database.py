@@ -2,12 +2,12 @@ from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine, async_sess
 from sqlalchemy.orm import DeclarativeBase
 import os
 
-DATABASE_URL = "sqlite+aiosqlite:///./events.db"
+DATABASE_URL = 'sqlite+aiosqlite:///./events.db'
 
 engine = create_async_engine(
     DATABASE_URL,
     echo=True,
-    connect_args={"check_same_thread": False}
+    connect_args={'check_same_thread': False}
 )
 
 async_session_maker = async_sessionmaker(

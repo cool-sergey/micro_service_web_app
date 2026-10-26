@@ -10,8 +10,8 @@ from typing import Dict, Optional
 from models import User, UserRole
 
 
-SECRET_KEY = "test-secret-key-for-development-only"
-ALGORITHM = "HS256"
+SECRET_KEY = 'test-secret-key-for-development-only'
+ALGORITHM = 'HS256'
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 blacklisted_tokens: Dict[str, datetime] = {}
