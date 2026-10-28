@@ -24,7 +24,7 @@ class UserRegistration(BaseModel):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
             raise ValueError('Telephone number shoud have minimum 10 number')
-        return f'{phone}'  
+        return f'+{phone}'  
 
 class VerifyCode(BaseModel):
     phone: str

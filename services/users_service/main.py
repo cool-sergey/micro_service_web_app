@@ -27,7 +27,7 @@ import uuid
 import shutil
 
 
-app = FastAPI(title='User Profile API')
+app = FastAPI(title='User service')
 
 Base.metadata.create_all(bind=engine)
 
@@ -131,7 +131,9 @@ async def login(
     login_data: UserLogin,
     db: Session = Depends(get_db)
 ):
+    print("Ищем phone:", repr(login_data.phone))
     user = db.query(User).filter(User.phone == login_data.phone).first()
+    print("Найден:", user)
     if not user or not verify_password(login_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
@@ -333,25 +335,19 @@ async def get_all_users(
 
     return [UserProfileResponse.from_orm(user) for user in users]
 
-# @app.patch('/admin/{user_id}/make-organier',tags=['admin'])
-# async def makke_organizer(
-#     user_id: int,
-#     db: Session = Depends(get_db),
-#     current_user: User = Depends(get_current_user)
-# ):
-#     if current_user.role != UserRole.ADMIN:
-#         raise HTTPException(
-#             status_code= status.HTTP_403_FORBIDDEN,
-#             detail='Недостаточно прав'
-#         )
-#     user = db.query(User).filter(User.id == user_id).first()
+@app.get(
+    '/users/{users_id}',  
+)
+def get_user(
+    users_id: str,
+    db: Session = Depends(get_db),
+    status_code =200
 
-#     if not user:
-#         raise HTTPException(
-#             status_code=status.HTTP_404_NOT_FOUND,
-#             detail='Пользователь не найден'
-#         )
-#     user.role = UserRole.ORGANIZER
-#     db.commit()
-
-#     return {'message': f'пользователь {user.phone} назначен организатором'}
+):
+    user = db.query(User).filter(User.id == int(users_id)).first()
+    if not user:
+        raise HTTPException(
+            status_code=404,
+            detail='Пользователь не найден'
+        )
+    return user

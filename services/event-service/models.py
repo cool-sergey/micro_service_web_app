@@ -37,7 +37,6 @@ class EventParticipant(Base):
         nullable=False,
     )
 
-    # id пользователя из users-service (не FK!)
     participant_id: Mapped[int] = mapped_column(Integer, nullable=False)
 
     role: Mapped[str] = mapped_column(String(50), default="guest", nullable=False)

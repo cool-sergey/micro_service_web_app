@@ -8,9 +8,12 @@ class EventCreate(BaseModel):
     event_date: datetime
 
 class EventResponse(BaseModel):
+    title: str    
     id: str
-    title: str
     event_date: datetime
-    crerated_by_id: int 
+    created_by_id: int
 
-    model_config: ConfigDict (from_attributes=True)
+    model_config =  ConfigDict (from_attributes=True)
+
+class ParticipantAdd(BaseModel):
+    participant_id: str
