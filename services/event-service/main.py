@@ -1,6 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from typing import List, Optional
+from typing import List, Optional, NamedTuple
 from datetime import datetime
 import httpx
 from sqlalchemy.orm import Session
@@ -25,12 +25,27 @@ app.add_middleware(
     allow_methods=['*'],
     allow_headers=['*'],
 )
+class Invitation(NamedTuple):
+    participant_id: str
+    event_id: str
+    title: str
+    event_date: datetime
 
-user_cache = {} 
+user_invitation_cache : set[Invitation] = set()
 # MUST BE CHANGE TO REDIS
 # Унифицировать все коды ошибок 
 # Перейти на uuid
 # сделать все async
+# обернуть запрос в клиент
+# все адреса через env
+
+@app.get('/')
+async def hello():
+    return {
+        'new_web_app': 'Secret_santa',
+        'current service':'Event_service',
+        'to see other endpoints': 'add /docs'        
+}
 
 def check_organizer(user_id: int, event: Event):
     if event.created_by_id != int(user_id):
@@ -104,11 +119,90 @@ def invite_participant(
             status_code=503,
             detail= f'Ошибка сервиса пользователей {response.status_code}'
         )
+    user_invitation_cache.add(
+        Invitation(
+            participant_id = body.participant_id,
+            event_id = event_id,
+            title = event.title,
+            event_date = event.event_date
+        )
+    )
+    # db.add(EventParticipant(
+    #     event_id = event_id,
+    #     participant_id = body.participant_id,
+    # ))
+    # db.commit()
+    return {
+        'ok': True,
+        'title': event.title,
+        'event_id': event_id,
+        'participant_id': body.participant_id
+    }
+
+@app.get(
+    '/me/invitations',
+)
+def my_invitations(
+    user: dict = Depends(get_current_user_data),
+    db: Session = Depends(get_db)
+):
+    # rows = (db.query(Event, EventParticipant).join(
+    #     EventParticipant, EventParticipant.event_id == Event.id
+    # ).filter(
+    #     EventParticipant.participant_id == user['id']
+    # ).order_by(Event.event_date).all())
+
+    return [
+        {
+            'title': inv.title,
+            'event_id': inv.event_id,
+            'event_date': inv.event_date,
+        }
+        for inv in user_invitation_cache if inv.participant_id == user['id']
+    ]
+
+@app.post(
+    '/{event_id}/accept'
+)
+def accept_ivitation(
+    event_id: str,
+    db: Session = Depends(get_db),
+    user: dict = Depends(get_current_user_data)
+):
+    inv = next(
+    (i for i in user_invitation_cache
+     if i.event_id == event_id and i.participant_id == user['id']),
+    None
+    )
+    if inv is None:
+        raise HTTPException(
+            status_code=404,
+            detail='Приглашение не найдено'
+        )
     db.add(EventParticipant(
-        event_id = event_id,
-        participant_id = body.participant_id,
+        event_id = inv.event_id,
+        participant_id = inv.participant_id,
     ))
     db.commit()
+    user_invitation_cache.discard(inv)
+
     return {
-        'ok': True
+        'event': inv.event_id,
+        'status': "accept"
     }
+
+
+    
+
+
+
+    # ep = db.query(EventParticipant).filter(
+    #     EventParticipant.event_id == event_id,
+    #     EventParticipant.participant_id == user['id']
+    #     ).first()
+    # if not ep:
+    #     raise HTTPException(
+    #         status_code=404,
+    #         detail='Приглашение не найдено'
+    #     )
+    

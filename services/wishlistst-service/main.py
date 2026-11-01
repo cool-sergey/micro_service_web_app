@@ -3,13 +3,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List
 import datetime
-
-from auth import get_current_user, get_current_user_id
+from auth import get_current_user_data
 from database import engine, Base, get_db
+from models import Wishlist, WishlistItem
 from schemas import (
-    WishlistItemResponse, WishListResponse, WishlistUpdate,
-    WishlistCreate, WishlistCreateResponse,
+    WishlistItemResponse, WishlistResponse, WishlistUpdate,
+    WishlistCreate, WishlistCreateResponse,WishlistItemCreate
 )
+
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title='Wishlist Service')
@@ -21,21 +22,28 @@ app.add_middleware(
     allow_methods=['*'],
     allow_headers=['*'],
 )
+@app.get('/')
+async def hello():
+    return {
+        'new_web_app': 'Secret_santa',
+        'current service': 'Wishlist_service',
+        'to see other endpoints': 'add /docs'
+}
 
 @app.post(
     '/wishlists',
     tags=['CRUD'],
-    response_model = WishlistCreat,
-    tatus_code=status.HTTP_201_CREATED
+    response_model = WishlistCreateResponse,
+    status_code=201
 )
 def create_wishlist(
     data: WishlistCreate,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
     wishlist = db.query(Wishlist).filter(
         Wishlist.name == data.name,
-        Wishlist.user_id == user_id
+        Wishlist.user_id == user['id']
         ).first()
     if wishlist:
         raise HTTPException(
@@ -43,10 +51,9 @@ def create_wishlist(
             detail='У вас уже есть вишлист с таким именем'
         )
     new_wishlist = Wishlist(
-        user_id = user_id,
+        user_id = user['id'],
         name = data.name,
         description = data.description,
-        created_at = datetime.now()
     )
     db.add(new_wishlist)
     db.commit()
@@ -62,24 +69,26 @@ def create_wishlist(
 )
 def get_my_wishlists(
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
-    wishlists = db.query(Wishlist).filter(Wishlist.user_id == user_id).all()
+    wishlists = db.query(Wishlist).filter(Wishlist.user_id == user['id']).all()
+    
     return wishlists
+
 
 @app.get(
     '/wishlists/{wishlist_id}',
-    response_model=WishListResponse,
+    response_model=WishlistResponse,
     tags=['CRUD']
 )
 def get_wishlist(
     wishlist_id: int,
     db: Session = Depends(get_db),
-    user_id: int  = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
-    wishlist = db.query(wishlist).filter(
-        wishlist.id == wishlist_id,
-        Wishlist.user_id == user_id
+    wishlist = db.query(Wishlist).filter(
+        Wishlist.id == wishlist_id,
+        Wishlist.user_id == user['id']
     ).first()
 
     if not wishlist:
@@ -91,18 +100,18 @@ def get_wishlist(
 
 @app.patch(
     '/wishlists/{wishlist_id}',
-    response_model=WishListResponse,
+    response_model=WishlistResponse,
     tags=['CRUD']
 )
 def update_wishlist(
     wishlist_id: int,
     wishlist_data: WishlistUpdate,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
-    wishlist = db.query(wishlist).filter(
-        wishlist.id == wishlist_id,
-        wishlist.user_id == user_id
+    wishlist = db.query(Wishlist).filter(
+        Wishlist.id == wishlist_id,
+        Wishlist.user_id == user['id']
     ).first()
 
     if not wishlist:
@@ -112,7 +121,7 @@ def update_wishlist(
         )
     if wishlist_data.is_primary:
         db.query(Wishlist).filter(
-            Wishlist.user_id == user_id,
+            Wishlist.user_id == user['id'],
             Wishlist.id != wishlist_id,
             Wishlist.is_primary == True
         ).update({'is_primary': False})
@@ -124,11 +133,13 @@ def update_wishlist(
     db.refresh(wishlist)
     return wishlist
 
+
+#ручка для получение любого вишлиста всеми
 @app.get('/wishlist/{wishlist_id}/public')
 def get_wishlist_public(
     wishlist_id: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
     wishlist = db.query(Wishlist).filter(Wishlist.id == wishlist_id).first()
 
@@ -148,7 +159,7 @@ def get_wishlist_public(
                 'description': item.description,
                 'link': item.link,
                 'price': item.price
-            } for item in wishlist.item
+            } for item in wishlist.items
         ]
     }
 
@@ -157,13 +168,13 @@ def get_wishlist_public(
     tags=['CRUD']
 )
 def delet_wishlist(
-    wishlist: int,
+    wishlist_id: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
-    wishlist = db.query(Wishlit).filter(
-        Wishlist.id == wishlit_id,
-        Wishlist.user_id == user_id,
+    wishlist = db.query(Wishlist).filter(
+        Wishlist.id == wishlist_id,
+        Wishlist.user_id == user['id'],
     ).first()
 
     if not wishlist:
@@ -185,13 +196,13 @@ def delet_wishlist(
 )
 def create_item(
     wishlist_id: int,
-    item_data: Wishlist, #############
+    item_data: WishlistItemCreate,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
     wishlist = db.query(Wishlist).filter(
         Wishlist.id == wishlist_id,
-        Wishlist.user_id == user_id 
+        Wishlist.user_id == user['id'] 
     ).first()
 
     if not wishlist:
@@ -218,11 +229,11 @@ def update_item(
     item_id: int,
     item_data: WishlistItemCreate,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
     item = db.query(WishlistItem).join(Wishlist).filter(
         WishlistItem.id == item_id,
-        Wishlist.user_id == user_id
+        Wishlist.user_id == user['id']
     ).first()
 
     if not item:
@@ -244,11 +255,11 @@ def update_item(
 def delete_item(
     item_id: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
-    item = db.query(WishlitItem).join(Wishlist).filter(
-        WishlistIte.id == item_id,
-        Wishlist.user_id == user_id
+    item = db.query(WishlistItem).join(Wishlist).filter(
+        WishlistItem.id == item_id,
+        Wishlist.user_id == user['id']
     ).first()
 
     if not item:
@@ -268,12 +279,13 @@ def delete_item(
 def set_primary_wishlist(
     wishlist_id: int,
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
-    wishlist = db.query(wishlist).filter(
+    wishlist = db.query(Wishlist).filter(
         Wishlist.id == wishlist_id, 
-        Wishlist.user_id == user_id
-    )
+        Wishlist.user_id == user['id']
+    ).first()
+    print(wishlist)
 
     if not wishlist:
         raise HTTPException(
@@ -281,7 +293,7 @@ def set_primary_wishlist(
             detail = 'Wishlist не найден'
         )
     db.query(Wishlist).filter(
-        Wishlist.user_id == user_id,
+        Wishlist.user_id == user['id'],
         Wishlist.is_primary == True
     ).update({'is_primary':False})
 
@@ -291,14 +303,14 @@ def set_primary_wishlist(
 
 @app.get(
     '/wishlist/primary',
-    response_model=WishListResponse,
+    response_model=WishlistResponse,
     tags=['CRUD'])
 def get_primary_wishlist(
     db: Session = Depends(get_db),
-    user_id: int = Depends(get_current_user_id)
+    user: dict = Depends(get_current_user_data)
 ):
-    wishlist = db.query(wishlist).filter(
-        Wishlist.user_id ==user_id,
+    wishlist = db.query(Wishlist).filter(
+        Wishlist.user_id ==user['id'],
         Wishlist.is_primary == True
     ).first()
 

@@ -41,4 +41,6 @@ class EventParticipant(Base):
 
     role: Mapped[str] = mapped_column(String(50), default="guest", nullable=False)
 
+    current_wishlist_id: Mapped[int] = mapped_column(Integer, nullable=True, default=None)
+
     event: Mapped["Event"] = relationship(back_populates="participants")

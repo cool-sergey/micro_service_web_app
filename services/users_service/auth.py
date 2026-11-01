@@ -15,7 +15,7 @@ ALGORITHM = 'HS256'
 ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 blacklisted_tokens: Dict[str, datetime] = {}
-# change to Redis, for all service should be only one 
+# change to Redis, for all service should be only one)
 
 security = HTTPBearer()
 

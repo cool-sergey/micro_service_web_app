@@ -1,11 +1,10 @@
 .venv/
 __pycache__/
 .vscode/
-users.db
 uploads
 .env
 test_service_A
 test_service_B
 events.db
 users.db
-wishlists.db
+wishlist.db

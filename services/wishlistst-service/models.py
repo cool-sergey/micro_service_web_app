@@ -15,19 +15,16 @@ class Wishlist(Base):
     description = Column(Text, nullable=True)
     is_primary = Column(Boolean, default=False)
 
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
     items = relationship('WishlistItem', back_populates='wishlist', cascade='all, delete-orphan')
 
-class WishListItem(Base):
+class WishlistItem(Base):
     __tablename__ = 'wishlist_items'
 
     id = Column(Integer, primary_key=True)
-    wishlist_id = Column(Integer, ForeignKey('wishlist.id', ondelete='CASCADE'))
+    wishlist_id = Column(Integer, ForeignKey('wishlists.id', ondelete='CASCADE'), nullable=False,)
     name = Column(String, nullable=False)
     link = Column(String, nullable=True)
     description = Column(Text, nullable=True)
     price = Column(Float, nullable=True)
-
-    created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     wishlist = relationship('Wishlist', back_populates='items')

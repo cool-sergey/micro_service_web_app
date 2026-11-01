@@ -50,7 +50,11 @@ def startup_event():
 
 @app.get('/')
 async def hello():
-    return {'new_web_app': 'Secret_santa'}
+    return {
+        'new_web_app': 'Secret_santa',
+        'current service':'User_service',
+        'to see other endpoints': 'add /docs'        
+}
 
 @app.post('/register', tags=['enter'])
 async def register(
@@ -131,9 +135,7 @@ async def login(
     login_data: UserLogin,
     db: Session = Depends(get_db)
 ):
-    print("Ищем phone:", repr(login_data.phone))
     user = db.query(User).filter(User.phone == login_data.phone).first()
-    print("Найден:", user)
     if not user or not verify_password(login_data.password, user.hashed_password):
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
