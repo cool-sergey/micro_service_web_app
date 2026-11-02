@@ -22,6 +22,7 @@ app.add_middleware(
     allow_methods=['*'],
     allow_headers=['*'],
 )
+
 @app.get('/')
 async def hello():
     return {
@@ -323,7 +324,9 @@ def get_primary_wishlist(
 
 @app.get(
     '/wishlist/primary/{user_id}',
-    tags=['Internal'])
+    tags=['Internal'],
+    response_model=WishlistResponse | None
+)
 def get_primary_wishlist(
     user_id: int,
     db: Session = Depends(get_db),
@@ -333,4 +336,4 @@ def get_primary_wishlist(
         Wishlist.is_primary == True
     ).first()
 
-    return wishlist.id if wishlist else None
+    return wishlist

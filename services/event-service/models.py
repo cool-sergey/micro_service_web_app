@@ -15,7 +15,9 @@ class Event(Base):
     event_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     created_by_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-
+    draw_made_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True, default=None
+    )
     participants: Mapped[list["EventParticipant"]] = relationship(
         back_populates="event",
         cascade="all, delete-orphan",
@@ -38,9 +40,8 @@ class EventParticipant(Base):
     )
 
     participant_id: Mapped[int] = mapped_column(Integer, nullable=False)
+    
+    current_wishlist_id: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
 
-    role: Mapped[str] = mapped_column(String(50), default="guest", nullable=False)
-
-    current_wishlist_id: Mapped[int, None] = mapped_column(Integer, nullable=True, default=None)
-
+    santa_to_user: Mapped[int | None] = mapped_column(Integer, nullable=True, default=None)
     event: Mapped["Event"] = relationship(back_populates="participants")

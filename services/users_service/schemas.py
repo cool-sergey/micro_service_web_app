@@ -80,3 +80,11 @@ class ChangePassword(BaseModel):
         if 'new_password' in values and v != values['new_password']:
             raise ValueError('Новые пароли не совпадают')
         return v
+
+class UserResponse(BaseModel):
+    name: str
+    email: EmailStr
+    bio: str
+    phone: str
+
+    model_config = ConfigDict(from_attributes=True)

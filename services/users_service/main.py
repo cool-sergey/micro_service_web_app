@@ -10,7 +10,7 @@ from auth import (
 from schemas import (
     UserRegistration, VerifyCode, UserProfileResponse,
     UserLogin, UserProfileUpdate, ChangePhoneRequest,
-    ChangePhoneVerify, ChangePassword, 
+    ChangePhoneVerify, ChangePassword, UserResponse
 )
 from database import engine, Base, get_db
 from models import UserRole, User
@@ -38,9 +38,7 @@ os.makedirs('uploads/avatars', exist_ok=True)
 app.mount('/uploads', StaticFiles(directory='uploads'), name='uploads')
 
 
-temp_storage: Dict[str, dict] = {} # must be switched to redis
-
-# ADD REFRESH TOKEN
+temp_storage: Dict[str, dict] = {}
 
 
 @app.on_event('startup')
@@ -338,7 +336,8 @@ async def get_all_users(
     return [UserProfileResponse.from_orm(user) for user in users]
 
 @app.get(
-    '/users/{users_id}',  
+    '/users/{users_id}',
+    response_model=UserResponse
 )
 def get_user(
     users_id: str,

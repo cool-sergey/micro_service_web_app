@@ -1,5 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
+from typing import List
 
 
 
@@ -17,3 +18,14 @@ class EventResponse(BaseModel):
 
 class ParticipantAdd(BaseModel):
     participant_id: str
+
+class ParticipantResponse(BaseModel):
+    participant_id:int
+    current_wishlist_id: int
+
+    model_config = ConfigDict(from_attributes=True)
+
+class ResponseEventWithParticipants(EventResponse):
+    participants: List[ParticipantResponse]
+    
+    model_config = ConfigDict(from_attributes=True)
