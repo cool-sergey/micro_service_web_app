@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session
 
 from database import engine, Base, get_db
 from schemas import (
-    EventCreate, EventResponse, ParticipantAdd
+    EventCreate, EventResponse, ParticipantAdd,
+    ResponseEventWithParticipants, 
 )
 from auth import get_current_user_data
 from models import Event, EventParticipant
@@ -38,6 +39,7 @@ user_invitation_cache : set[Invitation] = set()
 # сделать все async
 # обернуть запрос в клиент
 # все адреса через env
+# перенести бд на postgre
 
 @app.get('/')
 async def hello():
@@ -99,7 +101,7 @@ def invite_participant(
             detail='Мероприятие не найдено'
         )
     check_organizer(user['id'], event)
-    try:
+    try: # проверяет сущестует ли пользователь
         response =  httpx.Client().get(
             f'http://localhost:8001/users/{body.participant_id}',
             timeout=3.0
@@ -127,11 +129,7 @@ def invite_participant(
             event_date = event.event_date
         )
     )
-    # db.add(EventParticipant(
-    #     event_id = event_id,
-    #     participant_id = body.participant_id,
-    # ))
-    # db.commit()
+
     return {
         'ok': True,
         'title': event.title,
@@ -169,7 +167,7 @@ def accept_ivitation(
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user_data)
 ):
-    inv = next(
+    inv = next( ## перенсти в отдельную функцию 
     (i for i in user_invitation_cache
      if i.event_id == event_id and i.participant_id == user['id']),
     None
@@ -179,9 +177,26 @@ def accept_ivitation(
             status_code=404,
             detail='Приглашение не найдено'
         )
+    try:
+        response =  httpx.Client().get(
+            f'http://localhost:8002/wishlist/primary/{user['id']}',
+            timeout=3.0
+        )
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=501,
+            detail='Сервис пользователей не отвечает'
+        )
+    if response.status_code != 200:
+        raise HTTPException(
+            status_code=503,
+            detail= f'Ошибка сервиса пользователей {response.status_code}'
+        )
+        
     db.add(EventParticipant(
         event_id = inv.event_id,
         participant_id = inv.participant_id,
+        current_wishlist_id = response.json()
     ))
     db.commit()
     user_invitation_cache.discard(inv)
@@ -191,18 +206,25 @@ def accept_ivitation(
         'status': "accept"
     }
 
-
-    
-
-
-
-    # ep = db.query(EventParticipant).filter(
-    #     EventParticipant.event_id == event_id,
-    #     EventParticipant.participant_id == user['id']
-    #     ).first()
-    # if not ep:
-    #     raise HTTPException(
-    #         status_code=404,
-    #         detail='Приглашение не найдено'
-    #     )
+@app.get(
+    '/events/{event_id}/participants',
+    response_model=ResponseEventWithParticipants,
+)
+def get_event_participants(
+    event_id: str,
+    user: dict = Depends(get_current_user_data),
+    db: Session = Depends(get_db)
+):
+    event = (
+        db.query(Event)
+        .options(selectinload(Event.participants))
+        .filter(Event.id == event_id)
+        .first()
+    )
+    if not event or event.created_by_id != user['id']:
+        raise HTTPException(
+            status_code=403,
+            detail='Мероприятие не найдено или вы не являетсь организатором данного мероприятия'
+        )
+    return event
     

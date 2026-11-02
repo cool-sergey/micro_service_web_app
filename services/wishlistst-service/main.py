@@ -135,7 +135,7 @@ def update_wishlist(
 
 
 #ручка для получение любого вишлиста всеми
-@app.get('/wishlist/{wishlist_id}/public')
+@app.get('/wishlist/{wishlist_id}/public', tags=['Internal'])
 def get_wishlist_public(
     wishlist_id: int,
     db: Session = Depends(get_db),
@@ -320,3 +320,17 @@ def get_primary_wishlist(
             detail='Основной вишлист не найден'
         )
     return wishlist
+
+@app.get(
+    '/wishlist/primary/{user_id}',
+    tags=['Internal'])
+def get_primary_wishlist(
+    user_id: int,
+    db: Session = Depends(get_db),
+):
+    wishlist = db.query(Wishlist).filter(
+        Wishlist.user_id ==user_id,
+        Wishlist.is_primary == True
+    ).first()
+
+    return wishlist.id if wishlist else None
