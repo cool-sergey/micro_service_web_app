@@ -335,7 +335,7 @@ def get_my_santa_target(
             detail= f'Ошибка сервиса списков желаний {target_user_wishlist.status_code}'
         )
     return {
-        'user':target_user_data,
-        'wishlist':target_user_wishlist
+        'user':target_user_data.json(),
+        'wishlist':target_user_wishlist.json()
         }
     
