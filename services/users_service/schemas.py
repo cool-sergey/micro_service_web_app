@@ -82,9 +82,9 @@ class ChangePassword(BaseModel):
         return v
 
 class UserResponse(BaseModel):
-    name: str
-    email: EmailStr
-    bio: str
-    phone: str
+    id: int
+    name: Optional[str] = None
+    email: Optional[str] = None
+    bio: Optional[str] = None
 
     model_config = ConfigDict(from_attributes=True)

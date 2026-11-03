@@ -4,7 +4,7 @@ from typing import List, Optional, NamedTuple
 from datetime import datetime
 import httpx
 import random
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, selectinload
 
 
 
@@ -34,11 +34,11 @@ class Invitation(NamedTuple):
     event_date: datetime
 
 user_invitation_cache : set[Invitation] = set()
-# MUST BE CHANGE TO REDIS
+# MUST BE CHANGE TO REDIS x2
 # Унифицировать все коды ошибок 
 # Перейти на uuid
 # сделать все async
-# обернуть запрос в клиент
+# обернуть запрос в клиент или вообще в отдельную функцию
 # все адреса через env
 # перенести бд на postgre
 # добавить обновлящий токен
@@ -66,20 +66,36 @@ async def hello():
 )
 def create_event(
     event_data: EventCreate,
-    user_data: dict = Depends(get_current_user_data),
+    user: dict = Depends(get_current_user_data),
     db: Session = Depends(get_db) 
 ):
     event = Event(
         title = event_data.title,
         event_date = event_data.event_date,
-        created_by_id = user_data['id']
+        created_by_id = user['id']
     )
     db.add(event)
     db.flush()
-
+    try:
+        target_user_wishlist =  httpx.Client().get(
+            f"http://localhost:8002/wishlist/primary/{user['id']}",
+            timeout=3.0
+        )
+    except httpx.RequestError:
+        raise HTTPException(
+            status_code=501,
+            detail='Сервис списков желаний не отвечает'
+        )
+    if target_user_wishlist.status_code != 200:
+        raise HTTPException(
+            status_code=503,
+            detail= f'Ошибка сервиса списков желаний {target_user_wishlist.status_code}'
+        )
     db.add(EventParticipant(
         event_id = event.id,
-        participant_id = user_data['id'],
+        participant_id = user['id'],
+        current_wishlist_id = target_user_wishlist.json() if target_user_wishlist else None
+
     ))
     db.commit()
     db.refresh(event)
@@ -198,7 +214,7 @@ def accept_ivitation(
     db.add(EventParticipant(
         event_id = inv.event_id,
         participant_id = inv.participant_id,
-        current_wishlist_id = response.id
+        current_wishlist_id = response.json()['id'] if response.json() else None
     ))
     db.commit()
     user_invitation_cache.discard(inv)
@@ -223,7 +239,8 @@ def get_event_with_participants(
         .filter(Event.id == event_id)
         .first()
     )
-    if not event or event.created_by_id != user['id']:
+
+    if not event or event.created_by_id != int(user['id']):
         raise HTTPException(
             status_code=403,
             detail='Мероприятие не найдено или вы не являетсь организатором данного мероприятия'
@@ -269,7 +286,7 @@ def make_event_draw(
     for giver_id, receiver_id in pairs.items():
         by_id[giver_id].santa_to_user = receiver_id
 
-    event.draw_made_at = datetime.now(timezone.utc)
+    event.draw_made_at = datetime.now()
 
     db.commit()
     return {"ok": True, "participants_count": len(ids)}

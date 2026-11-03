@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field, ConfigDict
 from datetime import datetime
-from typing import List
+from typing import List, Optional
 
 
 
@@ -20,8 +20,8 @@ class ParticipantAdd(BaseModel):
     participant_id: str
 
 class ParticipantResponse(BaseModel):
-    participant_id:int
-    current_wishlist_id: int
+    participant_id:Optional[int] = None
+    current_wishlist_id: Optional[int] = None
 
     model_config = ConfigDict(from_attributes=True)
 
