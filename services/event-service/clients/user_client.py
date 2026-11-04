@@ -1,0 +1,21 @@
+import httpx
+from config import USERS_SERVICE_URL
+
+class UsersServiceUnavailable(Exception):
+    pass
+
+class UserNotFound(Exception):
+    pass
+
+async def get_user(user_id: int) -> dict:
+    try:
+        async with httpx.AsyncClient(timeout=3.0) as client:
+            r = await client.get(f"{USERS_SERVICE_URL}/users/{user_id}")
+    except httpx.RequestError as e:
+        raise UsersServiceUnavailable() from e
+
+    if r.status_code == 404:
+        raise UserNotFound()
+    if r.status_code != 200:
+        raise UsersServiceUnavailable(f"users-service: {r.status_code}")
+    return r.json()

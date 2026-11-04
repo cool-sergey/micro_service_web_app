@@ -63,7 +63,7 @@ async def register(
     existing_user = db.query(User).filter(User.phone == user_data.phone).first()
     if existing_user:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=409,
             detail='Phone number has already enrolled'
         )
     code  = sms_service.send_code(user_data.phone)
@@ -99,7 +99,7 @@ async def verify(
     if time_diff > timedelta(minutes=5):
         del temp_storage[verify_data.phone]
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail='Код истек. Запросите новый.'
         )
     if verify_data.code != temp_data['code']:
@@ -136,7 +136,7 @@ async def login(
     user = db.query(User).filter(User.phone == login_data.phone).first()
     if not user or not verify_password(login_data.password, user.hashed_password):
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
+            status_code=status.HTTP_400_BAD_REQUEST,
             detail='Неверный телефон или пароль',
         )
     token = create_access_token(
@@ -205,7 +205,7 @@ async def upload_avatar(
     
     if file_size > 5 * 1024 * 1024:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_413_CONTENT_TOO_LARGE,
             detail='Файл слишком большой (макс 5MB)'
         )
     
@@ -251,7 +251,7 @@ async def request_phone_change(
     existinf_user = db.query(User).filter(User.phone == data.new_phone).first()
     if existinf_user:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_409_CONFLICT,
             detail='Этот нормер телефона уже исспользуется'
         )
     code = sms_service.send_code(change_data.new_phone)
@@ -286,7 +286,7 @@ async def verify_change_phone(
     if datetime.now() - temp_data['changed_at'] > timedelta(minutes=5):
         del temp_storage[key]
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
+            status_code=status.HTTP_401_UNAUTHORIZED,
             detail='Код истек'
         )
     current_user.phone = temp_data['new_phone']
@@ -337,18 +337,19 @@ async def get_all_users(
 
 @app.get(
     '/users/{users_id}',
-    response_model=UserResponse
+    response_model=UserResponse,
+    tags=['Internal']
 )
 def get_user(
     users_id: str,
     db: Session = Depends(get_db),
-    status_code =200
+    status_code = status.HTTP_200_OK
 
 ):
     user = db.query(User).filter(User.id == int(users_id)).first()
     if not user:
         raise HTTPException(
-            status_code=404,
+            status_code=status.HTTP_404_NOT_FOUND,
             detail='Пользователь не найден'
         )
     return user

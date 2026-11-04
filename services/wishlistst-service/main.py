@@ -35,7 +35,7 @@ async def hello():
     '/wishlists',
     tags=['CRUD'],
     response_model = WishlistCreateResponse,
-    status_code=201
+    status_code=status.HTTP_201_CREATED
 )
 def create_wishlist(
     data: WishlistCreate,
