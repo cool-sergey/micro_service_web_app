@@ -4,16 +4,14 @@ import jwt
 from jwt import PyJWTError
 from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer
-
-SECRET_KEY = 'test-secret-key-for-development-only'
-ALGORITHM = "HS256"
+from config import settings
 
 security = HTTPBearer()
 blacklisted_tokens: Dict[str, datetime] = {}
 
 def verify_token(token: str) -> dict:
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         return payload
     except PyJWTError:
         raise HTTPException(

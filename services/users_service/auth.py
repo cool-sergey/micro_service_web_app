@@ -8,14 +8,11 @@ from sqlalchemy.orm import Session
 from database import get_db, SessionLocal
 from typing import Dict, Optional
 from models import User, UserRole
+from config import settings
 
 
-SECRET_KEY = 'test-secret-key-for-development-only'
-ALGORITHM = 'HS256'
-ACCESS_TOKEN_EXPIRE_MINUTES = 30
 
 blacklisted_tokens: Dict[str, datetime] = {}
-# change to Redis, for all service should be only one)
 
 security = HTTPBearer()
 
@@ -60,7 +57,7 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     else:
         expire = datetime.utcnow() + timedelta(minutes=15)
     to_encode.update({'exp': expire})
-    encode_jwt = jwt.encode(to_encode, SECRET_KEY, algorithm=ALGORITHM)
+    encode_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encode_jwt
 
 async def get_current_user(
@@ -79,7 +76,7 @@ async def get_current_user(
             detail='Не удалось подтвердить учетные данные'
     )
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id: str = payload.get('sub')
         if user_id is None:
             raise credential_exception
@@ -95,7 +92,7 @@ async def get_current_user(
 
 async def logout_user(token: str):
     try:
-        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         exp = payload.get('exp')
         if exp:
             blacklisted_tokens[token] = datetime.fromtimestamp(exp)

@@ -2,7 +2,6 @@ from fastapi import FastAPI, Depends, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
 from typing import List, Optional, NamedTuple
 from datetime import datetime
-# import ge
 import random
 from sqlalchemy.orm import Session, selectinload
 
@@ -15,7 +14,7 @@ from schemas import (
 )
 from auth import get_current_user_data
 from models import Event, EventParticipant
-from config import USERS_SERVICE_URL, WISHLIST_SERVICE_URL
+from config import settings
 from clients.user_client import get_user, UserNotFound, UsersServiceUnavailable
 from clients.wishlist_client import get_primary_wishlist, WishlistServiceUnavailable
 
@@ -36,18 +35,6 @@ class Invitation(NamedTuple):
     event_date: datetime
 
 user_invitation_cache : set[Invitation] = set()
-# Унифицировать все коды ошибок
-# се адреса через env
-# обернуть запрос в клиент или вообще в отдельную функцию
-
-
-# MUST BE CHANGE TO REDIS x2
-# сделать все async
-# перенести бд на postgre (Alembic??)
-# добавить обновлящий токен
-# добавить nginx
-# добавить еще один микросервис
-# как скрыть ендпоинты которые юзают сервисы???
 
 def check_organizer(user_id: int, event: Event):
     if event.created_by_id != int(user_id):
@@ -82,24 +69,18 @@ async def create_event(
     db.add(event)
     db.flush()
     try:
-        target_user_wishlist =  get_primary_wishlist(user['id'])
+        target_user_wishlist = await get_primary_wishlist(user['id'])
 
     except WishlistServiceUnavailable:
-
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail='Сервис списков желаний не отвечает'
-        )
-    if target_user_wishlist.status_code != 200:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail= f'Ошибка сервиса списков желаний {target_user_wishlist.status_code}'
         )
 
     db.add(EventParticipant(
         event_id = event.id,
         participant_id = user['id'],
-        current_wishlist_id = target_user_wishlist.json() if target_user_wishlist else None
+        current_wishlist_id = target_user_wishlist['id']
 
     ))
     db.commit()
@@ -131,7 +112,7 @@ async def invite_participant(
             detail='Мепроприятие уже началось'
         )
     try: # проверяет сущестует ли пользователь
-        response =  get_user(body.participant_id)
+        response = await get_user(body.participant_id)
     except UsersServiceUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -141,11 +122,6 @@ async def invite_participant(
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Пользователь не найден'
-        )
-    if response.status_code != 200:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail= f'Ошибка сервиса пользователей {response.status_code}'
         )
 
     user_invitation_cache.add(
@@ -188,8 +164,8 @@ async def accept_ivitation(
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user_data)
 ):
-    inv = next( ## перенсти в отдельную функцию 
-    (i for i in user_invitation_cache
+    inv = next(
+        (i for i in user_invitation_cache
      if i.event_id == event_id and i.participant_id == user['id']),
     None
     )
@@ -199,22 +175,18 @@ async def accept_ivitation(
             detail='Приглашение не найдено'
         )
     try:
-        response =  get_primary_wishlist(user['id'])
+        response =  await get_primary_wishlist(user['id'])
     except WishlistServiceUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail='Сервис списков желаний не отвечает'
         )
-    if response.status_code != 200:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail= f'Ошибка сервиса списков желаний {response.status_code}'
-        )
+
         
     db.add(EventParticipant(
         event_id = inv.event_id,
         participant_id = inv.participant_id,
-        current_wishlist_id = response.json()['id'] if response.json() else None
+        current_wishlist_id = response['id']
     ))
     db.commit()
     user_invitation_cache.discard(inv)
@@ -317,7 +289,7 @@ async def get_my_santa_target(
             detail='Жеребьевка еще не проведена'
         )
     try:
-        target_user_data =  get_user(ep.santa_to_user)
+        target_user_data = await  get_user(ep.santa_to_user)
     except UsersServiceUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -328,26 +300,16 @@ async def get_my_santa_target(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Пользователь не найден'
         )
-    if target_user_data.status_code != 200:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail= f'Ошибка сервиса пользователей {target_user_data.status_code}'
-        )
     try:
-        target_user_wishlist =  get_primary_wishlist(user['id'])
+        target_user_wishlist = await get_primary_wishlist(user['id'])
 
     except WishlistServiceUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail='Сервис списков желаний не отвечает'
         )
-    if target_user_wishlist.status_code != 200:
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail= f'Ошибка сервиса списков желаний {target_user_wishlist.status_code}'
-        )
     return {
-        'user':target_user_data.json(),
-        'wishlist':target_user_wishlist.json()
+        'user':target_user_data,
+        'wishlist':target_user_wishlist
         }
     

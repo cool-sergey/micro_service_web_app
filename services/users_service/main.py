@@ -25,9 +25,19 @@ from sqlalchemy.orm import Session
 from create_admin import create_admin
 import uuid
 import shutil
+import redis
+from contextlib import asynccontextmanager
+import json
 
 
-app = FastAPI(title='User service')
+redis_client = redis.Redis(
+    host='6379',
+    port=6379,
+    decode_responses=True,
+)
+
+
+app = FastAPI(title='User service', lifespan=lifespan)
 
 Base.metadata.create_all(bind=engine)
 
@@ -39,7 +49,7 @@ app.mount('/uploads', StaticFiles(directory='uploads'), name='uploads')
 
 
 temp_storage: Dict[str, dict] = {}
-
+# REDIS
 
 @app.on_event('startup')
 def startup_event():
@@ -51,11 +61,11 @@ async def hello():
     return {
         'new_web_app': 'Secret_santa',
         'current service':'User_service',
-        'to see other endpoints': 'add /docs'        
+        'to see other endpoints': 'add /docs'
 }
 
 @app.post('/register', tags=['enter'])
-async def register(
+def register(
     user_data: UserRegistration,
     db: Session = Depends(get_db),
 
@@ -67,41 +77,36 @@ async def register(
             detail='Phone number has already enrolled'
         )
     code  = sms_service.send_code(user_data.phone)
-    hashed_password = get_password_hash(user_data.password)
-    temp_storage[user_data.phone] = {
-        'hashed_password': hashed_password,
-        'code': code,
-        'created_at': datetime.now()
+    data= {
+        'hashed_password':get_password_hash(user_data.password),
+        'code': code
     }
+    redis_client.set(user_data.phone, json.dumps(data), ex=300)
     
     return {
-        'message': 'Verifications codes sent',
+        'message': 'Verification code sent',
         'phone': user_data.phone
     }
 
 @app.post(
     '/verify',
     tags=['enter'],
-    status_code=201    
+    status_code=201
 )
-async def verify(
+def verify(
     verify_data: VerifyCode,
     db: Session = Depends(get_db)
 ): 
-    if verify_data.phone not in temp_storage:
+    raw = redis_client.get(verify_data.phone) 
+    if raw is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail='Сессия истекла. Начните регистрацию заново'
-        )
-    temp_data = temp_storage[verify_data.phone]
+    )
 
-    time_diff = datetime.now() - temp_data['created_at']
-    if time_diff > timedelta(minutes=5):
-        del temp_storage[verify_data.phone]
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail='Код истек. Запросите новый.'
-        )
+    temp_data = json.loads(raw)
+
+
     if verify_data.code != temp_data['code']:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -112,11 +117,12 @@ async def verify(
         hashed_password=temp_data['hashed_password'],
         role=UserRole.USER
     )
+    redis_client.delete(verify_data.phone)
+
     db.add(new_user)
     db.commit()
     db.refresh(new_user)
-    
-    del temp_storage[verify_data.phone]
+
     access_token = create_access_token(
         data={'sub': str(new_user.id)},
         expires_delta=timedelta(minutes=30)
@@ -125,7 +131,7 @@ async def verify(
         'message': 'Регистрация успешна',
         'access_token': access_token,
         'token_type': 'bearer',
-        'user': UserProfileResponse.from_orm(new_user)
+        'user': UserProfileResponse.model_validate(new_user)
     }
 
 @app.post('/login', tags=['enter'])
@@ -243,55 +249,56 @@ async def delete_avatar(
     return {'message': 'Аватарка удалена'}
 
 @app.post('/profile/change-phone/request', tags=['profile'])
-async def request_phone_change(
+def request_phone_change(
     change_data: ChangePhoneRequest,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    existinf_user = db.query(User).filter(User.phone == data.new_phone).first()
-    if existinf_user:
+    existing_user = db.query(User).filter(User.phone == change_data.new_phone).first()
+    if existing_user:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail='Этот нормер телефона уже исспользуется'
         )
     code = sms_service.send_code(change_data.new_phone)
-    temp_storage[f'change:{current_user.phone}'] = {
+    data = {
+        'old_phone': current_user.phone,
         'new_phone': change_data.new_phone,
         'code': code,
-        'changed_at': datetime.now()
     }
+    redis_client.set(f'change:{current_user.phone}',json.dumps(data), ex=300)
 
     return{
         'message': 'Код подтверждения отправлен на новый номер телефона'
     }
 
 @app.post('/profile/change-phone/verify', tags=['profile'])
-async def verify_change_phone(
+def verify_change_phone(
     verify_data: ChangePhoneVerify,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    key = f'change{current_user.phone}'
-    if key not in temp_storage:
+    key = f'change:{current_user.phone}'
+    if redis_client.get(key) is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail='Сессия смены телефона не найден'
         )
-    temp_data = temp_storage[key]
-    if verify_data.code != temp_data['code']:
+    data = json.loads(redis_client.get(key))
+    if verify_data.code != data['code']:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail='Неверный код'
         )
-    if datetime.now() - temp_data['changed_at'] > timedelta(minutes=5):
-        del temp_storage[key]
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail='Код истек'
-        )
-    current_user.phone = temp_data['new_phone']
+    existing = db.query(User).filter(User.phone == data['new_phone']).first()
+    if existing:
+        raise HTTPException(409, 'Этот номер телефона уже используется')
+
+    current_user.phone = data['new_phone']
     db.commit()
-    del temp_storage[key]
+    db.refresh(current_user)    
+    redis_client.delete(key)
+
 
     return{
         'message': 'Номер телефона успешно изменен',

@@ -1,5 +1,5 @@
 import httpx
-from config import USERS_SERVICE_URL
+from config import settings
 
 class UsersServiceUnavailable(Exception):
     pass
@@ -10,7 +10,7 @@ class UserNotFound(Exception):
 async def get_user(user_id: int) -> dict:
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
-            r = await client.get(f"{USERS_SERVICE_URL}/users/{user_id}")
+            r = await client.get(f"{settings.USERS_SERVICE_URL}/users/{user_id}")
     except httpx.RequestError as e:
         raise UsersServiceUnavailable() from e
 

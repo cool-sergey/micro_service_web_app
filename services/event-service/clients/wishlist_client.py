@@ -1,5 +1,5 @@
 import httpx
-from config import WISHLIST_SERVICE_URL
+from config import settings
 
 class WishlistServiceUnavailable(Exception):
     pass
@@ -7,12 +7,12 @@ class WishlistServiceUnavailable(Exception):
 async def get_primary_wishlist(user_id: str) -> dict | None:
     try:
         async with httpx.AsyncClient(timeout=3.0) as client:
-            r = await client.get(f"{WISHLIST_SERVICE_URL}/wishlist/primary/{user_id}")
+            r = await client.get(f"{settings.WISHLIST_SERVICE_URL}/wishlist/primary/{user_id}")
     except httpx.RequestError as e:
         raise WishlistServiceUnavailable() from e
 
     if r.status_code == 404:
-        return None
+        raise WishlistServiceUnavailable(f"wishlist-service: {r.status_code}")
     if r.status_code != 200:
         raise WishlistServiceUnavailable(f"wishlist-service: {r.status_code}")
 
