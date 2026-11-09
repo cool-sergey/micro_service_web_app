@@ -15,8 +15,16 @@ from schemas import (
 from auth import get_current_user_data
 from models import Event, EventParticipant
 from config import settings
+import redis
+import json
 from clients.user_client import get_user, UserNotFound, UsersServiceUnavailable
 from clients.wishlist_client import get_primary_wishlist, WishlistServiceUnavailable
+
+redis_client = redis.Redis(
+    host='127.0.0.1',
+    port=6379,
+    decode_responses=True,
+)
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title='Event service')
@@ -104,12 +112,13 @@ async def invite_participant(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Мероприятие не найдено'
         )
+
     check_organizer(user['id'], event)
     
     if event.draw_made_at:
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail='Мепроприятие уже началось'
+            detail='Мероприятие уже началось'
         )
     try: # проверяет сущестует ли пользователь
         response = await get_user(body.participant_id)
@@ -123,15 +132,12 @@ async def invite_participant(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Пользователь не найден'
         )
-
-    user_invitation_cache.add(
-        Invitation(
-            participant_id = body.participant_id,
-            event_id = event_id,
-            title = event.title,
-            event_date = event.event_date
-        )
-    )
+    data = {
+        'title': event.title,
+        'event_date': event.event_date.isoformat()
+    }
+    redis_client.hset(f'invite:{body.participant_id}', event_id, json.dumps(data))
+    redis_client.expire(f'invite:{body.participant_id}', 30 * 24 * 3600)
 
     return {
         'ok': True,
@@ -147,13 +153,11 @@ def my_invitations(
     user: dict = Depends(get_current_user_data),
     db: Session = Depends(get_db)
 ):
+    raw = redis_client.hgetall(f"invite:{user['id']}")
+
     return [
-        {
-            'title': inv.title,
-            'event_id': inv.event_id,
-            'event_date': inv.event_date,
-        }
-        for inv in user_invitation_cache if inv.participant_id == user['id']
+        {'event_id': eid, **json.loads(v)}
+        for eid, v in raw.items()
     ]
 
 @app.post(
@@ -164,35 +168,30 @@ async def accept_ivitation(
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user_data)
 ):
-    inv = next(
-        (i for i in user_invitation_cache
-     if i.event_id == event_id and i.participant_id == user['id']),
-    None
-    )
-    if inv is None:
+
+    if redis_client.hget(f'invite:{user['id']}', event_id):
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Приглашение не найдено'
         )
     try:
-        response =  await get_primary_wishlist(user['id'])
+        wishlist =  await get_primary_wishlist(user['id'])
     except WishlistServiceUnavailable:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail='Сервис списков желаний не отвечает'
         )
-
-        
     db.add(EventParticipant(
-        event_id = inv.event_id,
-        participant_id = inv.participant_id,
-        current_wishlist_id = response['id']
+        event_id = event_id,
+        participant_id = user['id'],
+        current_wishlist_id = wishlist['id'] if wishlist else None
     ))
     db.commit()
-    user_invitation_cache.discard(inv)
+    
+    redis_client.hdel(f'invite:{user['id']}', event_id)
 
     return {
-        'event': inv.event_id,
+        'event': event_id,
         'status': "accept"
     }
 

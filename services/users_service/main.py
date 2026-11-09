@@ -26,18 +26,17 @@ from create_admin import create_admin
 import uuid
 import shutil
 import redis
-from contextlib import asynccontextmanager
 import json
 
 
 redis_client = redis.Redis(
-    host='6379',
+    host='127.0.0.1',
     port=6379,
     decode_responses=True,
 )
 
 
-app = FastAPI(title='User service', lifespan=lifespan)
+app = FastAPI(title='User service')
 
 Base.metadata.create_all(bind=engine)
 
@@ -47,9 +46,6 @@ os.makedirs('uploads/avatars', exist_ok=True)
 
 app.mount('/uploads', StaticFiles(directory='uploads'), name='uploads')
 
-
-temp_storage: Dict[str, dict] = {}
-# REDIS
 
 @app.on_event('startup')
 def startup_event():
@@ -105,7 +101,6 @@ def verify(
     )
 
     temp_data = json.loads(raw)
-
 
     if verify_data.code != temp_data['code']:
         raise HTTPException(
