@@ -6,6 +6,8 @@ class Settings(BaseSettings):
     WISHLIST_SERVICE_URL: str = "http://localhost:8002"
     SECRET_KEY: str = 'test-secret-key-for-development-only'
     ALGORITHM:str = "HS256"
+    REDIS_HOST: str = '127.0.0.1'
+    REDIS_PORT: int = 6380
 
     model_config = SettingsConfigDict(
         env_file=".env",

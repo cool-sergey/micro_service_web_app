@@ -21,8 +21,8 @@ from clients.user_client import get_user, UserNotFound, UsersServiceUnavailable
 from clients.wishlist_client import get_primary_wishlist, WishlistServiceUnavailable
 
 redis_client = redis.Redis(
-    host='127.0.0.1',
-    port=6379,
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
     decode_responses=True,
 )
 

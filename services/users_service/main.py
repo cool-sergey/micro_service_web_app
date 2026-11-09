@@ -17,7 +17,7 @@ from models import UserRole, User
 from sms_service import SMSService
 
 from fastapi.staticfiles import StaticFiles
-
+from config import settings
 import os 
 from typing import Dict
 from datetime import datetime, timedelta
@@ -30,8 +30,8 @@ import json
 
 
 redis_client = redis.Redis(
-    host='127.0.0.1',
-    port=6379,
+    host=settings.REDIS_HOST,
+    port=settings.REDIS_PORT,
     decode_responses=True,
 )
 

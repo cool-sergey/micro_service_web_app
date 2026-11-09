@@ -5,6 +5,8 @@ class Settings(BaseSettings):
     SECRET_KEY: str = 'test-secret-key-for-development-only'
     ALGORITHM: str = 'HS256'
     ACCESS_TOKEN_EXPIRE_MINUTES: str = 30
+    REDIS_HOST: str = '127.0.0.1'
+    REDIS_PORT: int = 6379
 
     model_config = SettingsConfigDict(
         env_file=".env",
