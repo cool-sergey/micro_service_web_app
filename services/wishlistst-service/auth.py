@@ -7,7 +7,6 @@ from fastapi.security import HTTPBearer
 from config import settings
 
 security = HTTPBearer()
-blacklisted_tokens: Dict[str, datetime] = {}
 
 def verify_token(token: str) -> dict:
     try:
@@ -35,11 +34,3 @@ def get_current_user_data(token: str = Depends(security)) -> int:
         'id': user_id,
         'role': user_role
     }
-
-def is_token_blacklisted(token: str) -> bool:
-    if token in blacklisted_tokens:
-        if datetime.now() > blacklisted_tokens[token]:
-            del blacklisted_tokens[token]
-            return False
-        return True
-    return False

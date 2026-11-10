@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     ACCESS_TOKEN_EXPIRE_MINUTES: str = 30
     REDIS_HOST: str = '127.0.0.1'
     REDIS_PORT: int = 6379
+    ACCESS_TOKEN_LIFE_MINUTE: int = 10
+    REFRESH_TOKEN_LIFE_DAY: int = 7
+
 
     model_config = SettingsConfigDict(
         env_file=".env",

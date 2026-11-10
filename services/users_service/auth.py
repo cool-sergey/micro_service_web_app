@@ -9,10 +9,8 @@ from database import get_db, SessionLocal
 from typing import Dict, Optional
 from models import User, UserRole
 from config import settings
-
-
-
-blacklisted_tokens: Dict[str, datetime] = {}
+import redis
+import secrets
 
 security = HTTPBearer()
 
@@ -34,15 +32,8 @@ def verify_password(plain_password: str, hashed_password: str)->bool:
     except Exception:
         return False
 
-def is_token_blacklisted(token: str) -> bool:
-    if token in blacklisted_tokens:
-        if datetime.now() > blacklisted_tokens[token]:
-            del blacklisted_tokens[token]
-            return False
-        return True
-    return False
 
-def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
+def create_access_token(data: dict, expires_delta: Optional[timedelta] = settings.ACCESS_TOKEN_EXPIRE_MINUTES):
     to_encode = data.copy()
     user_id = data.get('sub')
     
@@ -71,32 +62,39 @@ async def get_current_user(
             detail='Токен недействителен (выполнен logout)'
         )
 
-    credential_exception = HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail='Не удалось подтвердить учетные данные'
-    )
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
         user_id: str = payload.get('sub')
         if user_id is None:
-            raise credential_exception
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail='Не удалось подтвердить учетные данные'
+            )
     except PyJWTError:
         raise credential_exception
 
     user = db.query(User).filter(User.id == int(user_id)).first()
     if user is None:
-        raise credential_exception
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail='Не удалось подтвердить учетные данные'
+        )
         
     return user
 
+def create_refresh_token(user_id: int, redis_client: redis.Redis)->str:
+    token = secrets.token_urlsafe(32)
+    key = f'refresh:{token}'
+    ttl_seconds = settings.REFRESH_TOKEN_LIFE_DAY*24*3600
+    redis_client.set(key,str(user_id), ex = ttl_seconds)
+    return token
 
-async def logout_user(token: str):
-    try:
-        payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
-        exp = payload.get('exp')
-        if exp:
-            blacklisted_tokens[token] = datetime.fromtimestamp(exp)
-        return {'message': 'Успешный выход из системы'}
-    except Exception as e:
-        print(f'Ошибка при logout: {e}')
-        return {'message': 'Выход выполнен'}
+def get_user_id_by_refresh(refresh_token: str, redis_client: redis.Redis)-> int | None:
+    key = f'refresh:{token}'
+    raw = redis_client.get(key)
+    if raw is None:
+        return None
+    return int(raw)
+
+def revoke_refresh(referesh_token: str, redis_client: redis.Redis)->bool:
+    return redis_client.delete(f'refresh:{referesh_token}') == 1

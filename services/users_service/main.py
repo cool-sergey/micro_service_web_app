@@ -1,16 +1,19 @@
 from fastapi import (
     FastAPI, HTTPException, Depends,
-    status, UploadFile, File
+    status, UploadFile, File, Response, Cookie,
+    Request,
 )
 from auth import (
     get_password_hash, verify_password,
     create_access_token, logout_user,
-    get_current_user, security, HTTPAuthorizationCredentials
+    get_current_user, security, HTTPAuthorizationCredentials,
+    create_refresh_token, revoke_refresh, get_user_id_by_refresh,
 )
 from schemas import (
     UserRegistration, VerifyCode, UserProfileResponse,
     UserLogin, UserProfileUpdate, ChangePhoneRequest,
-    ChangePhoneVerify, ChangePassword, UserResponse
+    ChangePhoneVerify, ChangePassword, UserResponse,
+    TokenPair,
 )
 from database import engine, Base, get_db
 from models import UserRole, User
@@ -60,6 +63,40 @@ async def hello():
         'to see other endpoints': 'add /docs'
 }
 
+@app.post('/refresh')
+def refresh(
+    request: Request,
+    response: Response
+):
+    old_refresh = request.cookies.get('refresh_token')
+    
+    if not old_refresh:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail='Отсуствует refresh токен'
+        )
+    user_id = get_user_id_by_refresh(old_refresh, redis_client)
+    if user_id is None:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail='Недействительный refresh токен'
+        )
+    revoke_refresh(old_refresh, redis_client)
+    new_refresh = create_refresh_token(user_id,redis_client)
+    new_access = create_access_token({'sub':str(user_id)})
+    response.set_cookie(
+        key='refresh_token',
+        value=new_refresh,
+        httponly=True,
+        secure=False,
+        samesite='lax',
+        max_age=60*60*24*7,
+        path='/refresh'
+    )
+    return {
+        'access_token': new_access
+    }
+
 @app.post('/register', tags=['enter'])
 def register(
     user_data: UserRegistration,
@@ -77,7 +114,7 @@ def register(
         'hashed_password':get_password_hash(user_data.password),
         'code': code
     }
-    redis_client.set(user_data.phone, json.dumps(data), ex=300)
+    redis_client.set(f'otp:{user_data.phone}', json.dumps(data), ex=300)
     
     return {
         'message': 'Verification code sent',
@@ -93,7 +130,7 @@ def verify(
     verify_data: VerifyCode,
     db: Session = Depends(get_db)
 ): 
-    raw = redis_client.get(verify_data.phone) 
+    raw = redis_client.get('otp:{verify_data.phone}') 
     if raw is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
@@ -132,6 +169,7 @@ def verify(
 @app.post('/login', tags=['enter'])
 async def login(
     login_data: UserLogin,
+    response: Response,
     db: Session = Depends(get_db)
 ):
     user = db.query(User).filter(User.phone == login_data.phone).first()
@@ -140,12 +178,19 @@ async def login(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail='Неверный телефон или пароль',
         )
-    token = create_access_token(
-        data={'sub': str(user.id)},
-        expires_delta=timedelta(minutes=30)
+    access = create_access_token(data={'sub': str(user.id)})
+    refresh = create_refresh_token(user.id, redis_client)
+    response.set_cookie(
+        key='refresh_token',
+        value=refresh,
+        httponly=True,
+        secure=False,
+        samesite='lax',
+        max_age=60*60*24*7,
+        path='/'
     )
     return {
-        'access_token': token,
+        'access_token': access,
         'token_type': 'bearer',
         'user_id': user.id,
         'user_role': user.role
@@ -153,10 +198,18 @@ async def login(
 
 @app.post('/logout')
 async def logout(
-    credentials: HTTPAuthorizationCredentials = Depends(security)
+    request: Request,
+    response: Response
 ):
-    return await logout_user(credentials.credentials)
-        
+    refresh_token = request.cookies.get('refresh_token')
+
+    if refresh_token:
+        revoke_refresh(refresh_token, redis_client)
+    response.delete_cookie(
+        key='refresh_token',
+        path='/'
+    )
+
 @app.get(
     '/profile/me',
     response_model=UserProfileResponse,
