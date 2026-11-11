@@ -44,23 +44,18 @@ def create_access_token(data: dict, expires_delta: Optional[timedelta] = setting
     db.close()
     
     if expires_delta:
-        expire = datetime.utcnow() + expires_delta
+        expire = datetime.utcnow() + timedelta(minutes=expires_delta)
     else:
-        expire = datetime.utcnow() + timedelta(minutes=15)
+        expire = datetime.utcnow() + timedelta(minutes=1)
     to_encode.update({'exp': expire})
     encode_jwt = jwt.encode(to_encode, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
     return encode_jwt
 
-async def get_current_user(
+def get_current_user(
     credentials: HTTPAuthorizationCredentials = Depends(security),
     db: Session = Depends(get_db)
 ):
     token = credentials.credentials
-    if is_token_blacklisted(token):
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail='Токен недействителен (выполнен logout)'
-        )
 
     try:
         payload = jwt.decode(token, settings.SECRET_KEY, algorithms=[settings.ALGORITHM])
@@ -71,7 +66,10 @@ async def get_current_user(
                 detail='Не удалось подтвердить учетные данные'
             )
     except PyJWTError:
-        raise credential_exception
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail='Время токена истекло'
+        )
 
     user = db.query(User).filter(User.id == int(user_id)).first()
     if user is None:
@@ -90,7 +88,7 @@ def create_refresh_token(user_id: int, redis_client: redis.Redis)->str:
     return token
 
 def get_user_id_by_refresh(refresh_token: str, redis_client: redis.Redis)-> int | None:
-    key = f'refresh:{token}'
+    key = f'refresh:{refresh_token}'
     raw = redis_client.get(key)
     if raw is None:
         return None

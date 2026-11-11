@@ -5,8 +5,8 @@ from fastapi import (
 )
 from auth import (
     get_password_hash, verify_password,
-    create_access_token, logout_user,
-    get_current_user, security, HTTPAuthorizationCredentials,
+    create_access_token,get_current_user,
+    security, HTTPAuthorizationCredentials,
     create_refresh_token, revoke_refresh, get_user_id_by_refresh,
 )
 from schemas import (
@@ -130,11 +130,11 @@ def verify(
     verify_data: VerifyCode,
     db: Session = Depends(get_db)
 ): 
-    raw = redis_client.get('otp:{verify_data.phone}') 
+    raw = redis_client.get(f'otp:{verify_data.phone}') 
     if raw is None:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail='Сессия истекла. Начните регистрацию заново'
+            detail='Сессия истекла. Начните регистрацию заново!'
     )
 
     temp_data = json.loads(raw)
