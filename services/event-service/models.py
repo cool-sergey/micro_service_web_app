@@ -3,7 +3,12 @@ from datetime import datetime
 from sqlalchemy import String, Integer, DateTime, ForeignKey, PrimaryKeyConstraint, Index
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
+import enum
 
+class EventStatus(str, enum.Enum):
+    DRAFT = 'DRAFT'
+    ACTIVE = 'ACTIVE'
+    CLOSED = 'CLOSED'
 
 class Event(Base):
     __tablename__ = "events"
@@ -15,8 +20,12 @@ class Event(Base):
     event_date: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
 
     created_by_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
-    draw_made_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True, default=None
+
+    status: Mapped[EventStatus] = mapped_column(
+        Enum(EventStatus, name="event_status_enum"),
+        default=EventStatus.DRAFT,
+        server_default=EventStatus.DRAFT.value,
+        nullable=False,
     )
     participants: Mapped[list["EventParticipant"]] = relationship(
         back_populates="event",

@@ -3,6 +3,7 @@ from fastapi import (
     status, UploadFile, File, Response, Cookie,
     Request,
 )
+from fastapi.responses import RedirectResponse
 from auth import (
     get_password_hash, verify_password,
     create_access_token,get_current_user,
@@ -56,12 +57,8 @@ def startup_event():
     print('Приложение запущено')
 
 @app.get('/')
-async def hello():
-    return {
-        'new_web_app': 'Secret_santa',
-        'current service':'User_service',
-        'to see other endpoints': 'add /docs'
-}
+async def redirect_to_swagger():
+    return RedirectResponse(url='/docs')
 
 @app.post('/refresh')
 def refresh(

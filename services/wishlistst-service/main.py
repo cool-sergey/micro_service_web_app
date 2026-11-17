@@ -1,4 +1,5 @@
 from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
 from typing import List
@@ -24,12 +25,8 @@ app.add_middleware(
 )
 
 @app.get('/')
-async def hello():
-    return {
-        'new_web_app': 'Secret_santa',
-        'current service': 'Wishlist_service',
-        'to see other endpoints': 'add /docs'
-}
+async def redirect_to_swagger():
+    return RedirectResponse(url='/docs')
 
 @app.post(
     '/wishlists',
