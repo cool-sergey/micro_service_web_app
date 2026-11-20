@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 from typing import List, Optional, NamedTuple
@@ -27,6 +27,8 @@ redis_client = redis.Redis(
 
 Base.metadata.create_all(bind=engine)
 app = FastAPI(title='Event service')
+internal_router = APIRouter()
+app.include_router(internal_router, prefix="/internal", include_in_schema=False)
 
 app.add_middleware(
     CORSMiddleware,
@@ -87,7 +89,9 @@ async def create_event(
 
 @app.post(
     '/{event_id}/participants',
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    tags=['invitations']
+
 )
 async def invite_participant(
     event_id: str,
@@ -137,6 +141,7 @@ async def invite_participant(
 
 @app.get(
     '/me/invitations',
+    tags=['invitations']
 )
 def my_invitations(
     user: dict = Depends(get_current_user_data),
@@ -150,7 +155,8 @@ def my_invitations(
     ]
 
 @app.post(
-    '/{event_id}/accept'
+    '/{event_id}/accept',
+    tags=['invitations']
 )
 async def accept_ivitation(
     event_id: str,
@@ -199,11 +205,18 @@ def get_event_with_participants(
         .filter(Event.id == event_id)
         .first()
     )
-
-    if not event or event.created_by_id != int(user['id']):
+    if not event:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail='Мероприятие не найдено или вы не являетсь организатором данного мероприятия'
+            detail='Мероприятие не найдено'
+        )
+
+    ids = [p.participant_id for p in event.participants]
+
+    if int(user['id']) not in ids:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='Мероприятие не найдено или вы не являетсь участником данного мероприятия'
         )
     return event
 
@@ -222,7 +235,7 @@ def make_event_draw(
             detail='Мероприятие не найдено'
         )
     check_organizer(user['id'], event)
-    if event.status != EventStatus.ACTIVE:
+    if event.status != EventStatus.DRAFT:
         raise HTTPException(409, "Жеребьёвка уже проведена")
 
     participants = (
@@ -301,9 +314,9 @@ async def get_my_santa_target(
         'wishlist':target_user_wishlist
         }
     
-@app.get(
+@internal_router.get(
     '/internal/events/{event_id}/is_active',
-    tags=['INTERNAL']
+    tags=['Internal']
 )
 def internal_is_active(
     event_id: str,
@@ -319,9 +332,9 @@ def internal_is_active(
         'active': event.status == EventStatus.ACTIVE
     }
 
-@app.get(
+@internal_router.get(
     '/internal/events/{event_id}/is_participant/{user_id}',
-    tags=['INTERNAL']
+    tags=['Internal']
 )
 def internal_is_participant(
     event_id: str,
@@ -335,21 +348,24 @@ def internal_is_participant(
     )
     return {'is_participant': ep is not None}
 
-@app.get(
+@internal_router.get(
     '/internal/events/{event_id}/pairs_of/{user_id}',
-    tags=['INTERNAL']
+    tags=['Internal']
 )
-def internal_pair_of(
+async def internal_pair_of(
     event_id: str,
     user_id: int,
-     db: Session = Depends(get_db)
+    db: Session = Depends(get_db)
 ):
     event = db.get(Event, event_id)
+    print("До сюда дошло")
+
     if not event or event.status != EventStatus.ACTIVE:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Пара не найдена'
         )
+
     as_santa = (
         db.query(EventParticipant)
         .filter_by(event_id=event_id, participant_id = user_id)

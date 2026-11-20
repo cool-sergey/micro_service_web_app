@@ -1,13 +1,14 @@
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, Query, WebSocket,WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from datetime import datetime
 from sqlalchemy.orm import Session
 
 from database import engine, Base, get_db
 from schemas import (
-    PairRoomCreate, ChatRoomResponse
+    PairRoomCreate, ChatRoomResponse, MessageResponse
 )
-from auth import get_current_user_data
+from ws_manager import manager
+from auth import get_current_user_data, decode_jwt_raw
 from models import ChatRoom, Message, ChatType
 from config import settings
 from clients.event_client import get_pair_of, is_active, EventsServiceUnavailable, PairNotFound
@@ -24,6 +25,14 @@ app.add_middleware(
     allow_methods=['*'],
     allow_headers=['*'],
 )
+
+
+async def can_access_room(room: ChatRoom, user_id: int) -> bool:
+    if room.type == ChatType.PAIR:
+        return user_id in (room.user_a_id, room.user_b_id)
+    if room.type == ChatType.EVENT:
+        return False
+    return False
 
 @app.post(
     '/chat/rooms/pair',
@@ -42,7 +51,7 @@ async def create_pair_room(
     except PairNotFound:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
-            detail='Пара не найдена'
+            detail='Пара не найдена_chat'
         )
     except EventsServiceUnavailable:
         raise HTTPException(
@@ -68,3 +77,95 @@ async def create_pair_room(
     db.commit()
     db.refresh(room)
     return room
+
+
+@app.get(
+    '/chat/rooms/{room_id}/messages',
+    tags=['chatroom'],
+    response_model=list[MessageResponse],
+)
+async def get_room_messages(
+    room_id: str,
+    before_id: int | None = Query(None),
+    limit: int = Query(50, ge=1, le=200),
+    user: dict = Depends(get_current_user_data),
+    db: Session = Depends(get_db),
+):
+    chat_room = db.get(ChatRoom, room_id)
+    if not chat_room:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='Комната не найдена')
+    print(type(user['id']))
+    if not await can_access_room(chat_room, int(user['id'])):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="У вас нет доступа к этой комнате"
+        )
+
+    query = db.query(Message).filter(Message.room_id == room_id)
+    if before_id is not None:
+        query = query.filter(Message.id < before_id)
+
+    messages = (
+        query
+        .order_by(Message.id.desc())
+        .limit(limit)
+        .all()
+    )
+    return list(reversed(messages))
+
+@app.websocket("/ws/rooms/{room_id}")
+async def ws_room(
+    websocket: WebSocket,
+    room_id: str,
+    token: str = Query(...),
+    db: Session = Depends(get_db),
+):
+    try:
+        user = decode_jwt_raw(token)
+    except HTTPException:
+        await websocket.close()
+        return
+
+    chat_room = db.get(ChatRoom, room_id)
+    if not chat_room:
+        await websocket.close()
+        return
+
+    if not await can_access_room(chat_room, user["id"]):
+        await websocket.close()
+        return
+
+    await manager.connect(room_id, websocket)
+
+    try:
+        while True:
+            text = await websocket.receive_text()
+
+            if not text.strip():
+                continue
+
+            msg = Message(
+                room_id=room_id,
+                sender_id=user["id"],
+                body=text[:4000],
+            )
+            db.add(msg)
+            db.commit()
+            db.refresh(msg)
+
+            await manager.broadcast(room_id, {
+                "id": msg.id,
+                "sender_id": msg.sender_id,
+                "body": msg.body,
+            })
+
+    except WebSocketDisconnect:
+        manager.disconnect(room_id, websocket)
+    except Exception:
+        manager.disconnect(room_id, websocket)
+        try:
+            await websocket.close()
+        except Exception:
+            pass

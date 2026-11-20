@@ -15,6 +15,9 @@ from schemas import (
 Base.metadata.create_all(bind=engine)
 
 app = FastAPI(title='Wishlist Service')
+internal_router = APIRouter()
+app.include_router(internal_router, prefix="/internal", include_in_schema=False)
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -133,7 +136,7 @@ def update_wishlist(
 
 
 #ручка для получение любого вишлиста всеми
-@app.get('/wishlist/{wishlist_id}/public', tags=['Internal'])
+@internal_router.get('/internal/wishlist/{wishlist_id}/public', tags=['Internal'])
 def get_wishlist_public(
     wishlist_id: int,
     db: Session = Depends(get_db),
@@ -319,8 +322,8 @@ def get_primary_wishlist(
         )
     return wishlist
 
-@app.get(
-    '/wishlist/primary/{user_id}',
+@internal_router.get(
+    '/internal/wishlist/primary/{user_id}',
     tags=['Internal'],
     response_model=WishlistResponse | None
 )

@@ -27,3 +27,11 @@ class ChatRoomResponse(BaseModel):
     user_b_id: int | None = None
 
     model_config = {"from_attributes": True}
+
+
+class MessageResponse(BaseModel):
+    id: int
+    sender_id: int
+    body: str
+
+    model_config = {"from_attributes": True}

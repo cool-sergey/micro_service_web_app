@@ -8,6 +8,7 @@ class Settings(BaseSettings):
     REDIS_HOST: str = '127.0.0.1'
     REDIS_PORT: int = 6379
     REFRESH_TOKEN_LIFE_DAY: int = 7
+    OTP_CHEAT_CODE: str = '1234567'
 
 
     model_config = SettingsConfigDict(

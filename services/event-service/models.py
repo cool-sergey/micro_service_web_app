@@ -1,6 +1,6 @@
 import uuid
 from datetime import datetime
-from sqlalchemy import String, Integer, DateTime, ForeignKey, PrimaryKeyConstraint, Index
+from sqlalchemy import String, Integer, DateTime, ForeignKey, PrimaryKeyConstraint, Index, Enum
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
 import enum
