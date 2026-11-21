@@ -7,6 +7,7 @@ from datetime import datetime
 class UserRoleEnum(str, Enum):
     ADMIN = 'admin'
     USER = 'user'
+    ORGANIZER = 'organizer'
 
 class UserRegistration(BaseModel):
     phone: str
@@ -16,14 +17,14 @@ class UserRegistration(BaseModel):
     @validator('confirm_password')
     def password_match(cls, v, values):
         if 'password' in values and values['password'] != v:
-            raise ValueError('Password dont match')
+            raise ValueError('Пароли не совпадают')
         return v
 
     @validator('phone')
     def validate_phone(cls, v):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
-            raise ValueError('Telephone number shoud have minimum 10 number')
+            raise ValueError('Номер телефона должен иметь как минимум 10 цифр')
         return f'+{phone}'  
 
 class VerifyCode(BaseModel):
@@ -49,7 +50,7 @@ class UserLogin(BaseModel):
     def validate_phone(cls, v):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
-            raise ValueError('Telephone number shoud have minimum 10 number')
+            raise ValueError('Номер телефона должен иметь как минимум 10 цифр')
         return f'+{phone}'  
 
 class UserProfileUpdate(BaseModel):
@@ -64,7 +65,7 @@ class ChangePhoneRequest(BaseModel):
     def validate_phone(cls, v):
         phone = re.sub(r'\D', '', v)
         if len(phone) < 10:
-            raise ValueError('Телефон должен содержать минимум 10 цифр')
+            raise ValueError('Номер телефона должен иметь как минимум 10 цифр')
         return f'+{phone}'
 class ChangePhoneVerify(BaseModel):
     new_phone: str

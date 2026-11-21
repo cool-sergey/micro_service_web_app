@@ -32,7 +32,6 @@ def verify_password(plain_password: str, hashed_password: str)->bool:
     except Exception:
         return False
 
-
 def create_access_token(data: dict, expires_delta: Optional[timedelta] = None):
     to_encode = data.copy()
     user_id = data.get('sub')
@@ -77,7 +76,15 @@ def get_current_user(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail='Не удалось подтвердить учетные данные'
         )
-        
+    
+    return user
+
+def requir_admin(user: User = Depends(get_current_user)):
+    if user.role != UserRole.ADMIN:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail='Недостаточно прав'
+        )
     return user
 
 def create_refresh_token(user_id: int, redis_client: redis.Redis)->str:

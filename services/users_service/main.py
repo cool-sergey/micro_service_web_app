@@ -9,6 +9,7 @@ from auth import (
     create_access_token,get_current_user,
     security, HTTPAuthorizationCredentials,
     create_refresh_token, revoke_refresh, get_user_id_by_refresh,
+    requir_admin, 
 )
 from schemas import (
     UserRegistration, VerifyCode, UserProfileResponse,
@@ -107,7 +108,7 @@ def register(
     if existing_user:
         raise HTTPException(
             status_code=409,
-            detail='Phone number has already enrolled'
+            detail='Номер телефона уже зарегестрирован'
         )
     code  = sms_service.send_code(user_data.phone)
     data= {
@@ -117,7 +118,7 @@ def register(
     redis_client.set(f'otp:{user_data.phone}', json.dumps(data), ex=300)
     
     return {
-        'message': 'Verification code sent',
+        'message': 'Верификационный код отправлен',
         'phone': user_data.phone
     }
 
@@ -380,16 +381,38 @@ async def get_all_users(
     skip: int = 0,
     limit: int = 100,
     db: Session = Depends(get_db),
-    current_user: User = Depends(get_current_user)
+    current_user: User = Depends(requir_admin)
 ):
-    if current_user.role != UserRole.ADMIN:
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail='Недостаточно прав'
-        )
     users = db.query(User).offset(skip).limit(limit).all()
-
     return [UserProfileResponse.from_orm(user) for user in users]
+
+@app.patch(
+    '/admin/make_organizer/{user_id}',
+    tags=['admin'],
+    response_model= UserProfileResponse
+)
+def make_organizer(
+    user_id: int,
+    admin: User = Depends(requir_admin),
+    db: Session = Depends(get_db)
+):
+    user = db.get(User, user_id)
+    if not user:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='Пользователь не найден'
+        )
+    if user.role in (UserRole.ORGANIZER, UserRole.ADMIN):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Пользователь уже явялется организатором, или админом'
+        )
+    user.role = UserRole.ORGANIZER
+    db.commit()
+    db.refresh(user)
+    return user
+    
+    
 
 @internal_router.get(
     '/internal/users/{users_id}',

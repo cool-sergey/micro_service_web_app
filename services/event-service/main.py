@@ -11,7 +11,7 @@ from schemas import (
     EventCreate, EventResponse, ParticipantAdd,
     ResponseEventWithParticipants, 
 )
-from auth import get_current_user_data
+from auth import get_current_user_data, UserRole, requir_organizer
 from models import Event, EventParticipant, EventStatus
 from config import settings
 import redis
@@ -39,11 +39,11 @@ app.add_middleware(
 )
 
 
-def check_organizer(user_id: int, event: Event):
+def check_organizer_event(user_id: int, event: Event):
     if event.created_by_id != int(user_id):
         raise HTTPException(
             status_code = status.HTTP_403_FORBIDDEN,
-            detail = 'Только организатор может выполнить это действие'
+            detail = 'Только организатор мероприятяи может выполнить это действие'
         )
 
 @app.get('/')
@@ -57,7 +57,7 @@ async def redirect_to_swagger():
 )
 async def create_event(
     event_data: EventCreate,
-    user: dict = Depends(get_current_user_data),
+    user: dict = Depends(requir_organizer),
     db: Session = Depends(get_db) 
 ):
     event = Event(
@@ -97,7 +97,7 @@ async def invite_participant(
     event_id: str,
     body: ParticipantAdd,
     db: Session = Depends(get_db),
-    user: dict = Depends(get_current_user_data)
+    user: dict = Depends(requir_organizer)
 ):
     event = db.get(Event,event_id)
     if not event:
@@ -106,7 +106,7 @@ async def invite_participant(
             detail='Мероприятие не найдено'
         )
 
-    check_organizer(user['id'], event)
+    check_organizer_event(user['id'], event)
     
     if event.status != EventStatus.DRAFT:
         raise HTTPException(
@@ -225,7 +225,7 @@ def get_event_with_participants(
 )
 def make_event_draw(
     event_id: str,
-    user: dict = Depends(get_current_user_data),
+    user: dict = Depends(requir_organizer),
     db: Session = Depends(get_db)
 ):
     event = db.get(Event,event_id)
@@ -234,7 +234,7 @@ def make_event_draw(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Мероприятие не найдено'
         )
-    check_organizer(user['id'], event)
+    check_organizer_event(user['id'], event)
     if event.status != EventStatus.DRAFT:
         raise HTTPException(409, "Жеребьёвка уже проведена")
 
