@@ -337,3 +337,18 @@ def get_primary_wishlist(
     ).first()
 
     return wishlist
+
+@internal_router.get(
+    "/wishlist/{wishlist_id}/belongs_to/{user_id}",
+    tags=['Internal']    
+)
+def wishlist_belongs_to(
+    wishlist_id: int,
+    user_id: int, 
+    db: Session = Depends(get_db)
+):
+    exists = db.query(Wishlist.id).filter(
+        Wishlist.id == wishlist_id,
+        Wishlist.user_id == user_id,
+    ).first() is not None
+    return {"belongs": exists}

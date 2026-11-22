@@ -9,7 +9,8 @@ from sqlalchemy.orm import Session, selectinload
 from database import engine, Base, get_db
 from schemas import (
     EventCreate, EventResponse, ParticipantAdd,
-    ResponseEventWithParticipants, 
+    ResponseEventWithParticipants, AcceptInvitationBody,
+
 )
 from auth import get_current_user_data, UserRole, requir_organizer
 from models import Event, EventParticipant, EventStatus
@@ -17,7 +18,8 @@ from config import settings
 import redis
 import json
 from clients.user_client import get_user, UserNotFound, UsersServiceUnavailable
-from clients.wishlist_client import get_primary_wishlist, WishlistServiceUnavailable
+from clients.wishlist_client import (get_primary_wishlist, WishlistServiceUnavailable,
+wishlist_belongs_to, _resolve_wishlist_id)
 
 redis_client = redis.Redis(
     host=settings.REDIS_HOST,
@@ -53,7 +55,9 @@ async def redirect_to_swagger():
 @app.post(
     '/events',
     response_model=EventResponse,
-    status_code=status.HTTP_201_CREATED
+    status_code=status.HTTP_201_CREATED,
+    tags=['organizer']
+
 )
 async def create_event(
     event_data: EventCreate,
@@ -90,7 +94,7 @@ async def create_event(
 @app.post(
     '/{event_id}/participants',
     status_code=status.HTTP_201_CREATED,
-    tags=['invitations']
+    tags=['organizer']
 
 )
 async def invite_participant(
@@ -127,7 +131,9 @@ async def invite_participant(
         )
     data = {
         'title': event.title,
-        'event_date': event.event_date.isoformat()
+        'event_date': event.event_date.isoformat(),
+        'min_present_cost': event.min_present_cost,
+        'max_present_cost': event.max_present_cost
     }
     redis_client.hset(f'invite:{body.participant_id}', event_id, json.dumps(data))
     redis_client.expire(f'invite:{body.participant_id}', 30 * 24 * 3600)
@@ -160,22 +166,34 @@ def my_invitations(
 )
 async def accept_ivitation(
     event_id: str,
+    body: AcceptInvitationBody | None = None,
     db: Session = Depends(get_db),
     user: dict = Depends(get_current_user_data)
 ):
+    event = db.get(Event, event_id)
+    if event is None or event.status != EventStatus.DRAFT:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail='Мероприятие не найдено или не в статусе жеребьевки'
+        )
 
     if redis_client.hexists(f'invite:{user['id']}', event_id) != 1:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Приглашение не найдено'
         )
-    try:
-        wishlist =  await get_primary_wishlist(user['id'])
-    except WishlistServiceUnavailable:
+    requested = body.wishlist_id if body else None
+    wishlist_id = await _resolve_wishlist_id(user['is'], requested)
+
+    existing = db.query(EventParticipant).filter_by(
+        event_id=event_id, participant_id=user["id"]
+    ).first()
+    if existing:
         raise HTTPException(
-            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail='Сервис списков желаний не отвечает'
-        )
+            status_code=status.HTTP_409_CONFLICT,
+            detail= "Вы уже участник мероприятия"
+            )
+
     db.add(EventParticipant(
         event_id = event_id,
         participant_id = user['id'],
@@ -187,7 +205,8 @@ async def accept_ivitation(
 
     return {
         'event': event_id,
-        'status': "accept"
+        'status': "accept",
+        'wishlist_id': wishlist_id
     }
 
 @app.get(
@@ -221,7 +240,8 @@ def get_event_with_participants(
     return event
 
 @app.post(
-    '/event/{event_id}/make_draw'
+    '/event/{event_id}/make_draw',
+    tags=['organizer']
 )
 def make_event_draw(
     event_id: str,
@@ -313,6 +333,26 @@ async def get_my_santa_target(
         'user':target_user_data,
         'wishlist':target_user_wishlist
         }
+
+@app.post(
+    '/event/end_event/{event_id}',
+    tags=['organizer']
+)
+def end_event(
+    event_id: str,
+    db: Session = Depends(get_db),
+    organizer: dict = Depends(requir_organizer)
+):
+    event = db.get(Event, event_id)
+    if event is None:
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail='Мероприятие не найдено'
+        )
+    check_organizer_event(organizer['id'], event)
+    event.status == EventStatus.CLOSED
+    db.commit()
+
     
 @internal_router.get(
     '/internal/events/{event_id}/is_active',

@@ -29,3 +29,6 @@ class ResponseEventWithParticipants(EventResponse):
     participants: List[ParticipantResponse]
     
     model_config = ConfigDict(from_attributes=True)
+
+class AcceptInvitationBody(BaseModel):
+    wishlist_id: int | None = None    

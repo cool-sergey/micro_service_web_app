@@ -21,6 +21,9 @@ class Event(Base):
 
     created_by_id: Mapped[int] = mapped_column(Integer, nullable=False, index=True)
 
+    min_present_cost: Mapped[int] = mapped_column(Integer, nullable=True)
+    max_present_cost: Mapped[int] = mapped_column(Integer,nullable=True)
+
     status: Mapped[EventStatus] = mapped_column(
         Enum(EventStatus, name="event_status_enum"),
         default=EventStatus.DRAFT,
