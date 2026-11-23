@@ -72,6 +72,7 @@ async def create_event(
     db.add(event)
     db.flush()
     try:
+        # print(type(user['id']))
         target_user_wishlist = await get_primary_wishlist(user['id'])
 
     except WishlistServiceUnavailable:
@@ -183,7 +184,13 @@ async def accept_ivitation(
             detail='Приглашение не найдено'
         )
     requested = body.wishlist_id if body else None
-    wishlist_id = await _resolve_wishlist_id(user['is'], requested)
+    try:
+        wishlist_id = await _resolve_wishlist_id(user['id'], requested)
+    except WishlistServiceUnavailable:
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail='Сервис вишлистов не отвечает'
+        )
 
     existing = db.query(EventParticipant).filter_by(
         event_id=event_id, participant_id=user["id"]
@@ -197,7 +204,7 @@ async def accept_ivitation(
     db.add(EventParticipant(
         event_id = event_id,
         participant_id = user['id'],
-        current_wishlist_id = wishlist['id'] if wishlist else None
+        current_wishlist_id = wishlist['id'] if wishlist_id else None
     ))
     db.commit()
     
@@ -322,7 +329,7 @@ async def get_my_santa_target(
             detail='Пользователь не найден'
         )
     try:
-        target_user_wishlist = await get_primary_wishlist(user['id'])
+        target_user_wishlist = await get_primary_wishlist(target_user_data['id'])
 
     except WishlistServiceUnavailable:
         raise HTTPException(
@@ -350,12 +357,15 @@ def end_event(
             detail='Мероприятие не найдено'
         )
     check_organizer_event(organizer['id'], event)
-    event.status == EventStatus.CLOSED
+    event.status = EventStatus.CLOSED
     db.commit()
+    return {
+        'status': 'Ok'
+    }
 
     
 @internal_router.get(
-    '/internal/events/{event_id}/is_active',
+    '/events/{event_id}/is_active',
     tags=['Internal']
 )
 def internal_is_active(
@@ -373,7 +383,7 @@ def internal_is_active(
     }
 
 @internal_router.get(
-    '/internal/events/{event_id}/is_participant/{user_id}',
+    '/events/{event_id}/is_participant/{user_id}',
     tags=['Internal']
 )
 def internal_is_participant(
@@ -389,7 +399,7 @@ def internal_is_participant(
     return {'is_participant': ep is not None}
 
 @internal_router.get(
-    '/internal/events/{event_id}/pairs_of/{user_id}',
+    '/events/{event_id}/pairs_of/{user_id}',
     tags=['Internal']
 )
 async def internal_pair_of(

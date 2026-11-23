@@ -34,6 +34,10 @@ async def can_access_room(room: ChatRoom, user_id: int) -> bool:
         return False
     return False
 
+@app.get('/')
+async def redirect_to_swagger():
+    return RedirectResponse(url='/docs')
+
 @app.post(
     '/chat/rooms/pair',
     tags=['chatroom'],

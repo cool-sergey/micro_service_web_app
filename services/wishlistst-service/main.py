@@ -1,4 +1,4 @@
-from fastapi import FastAPI, Depends, HTTPException, status
+from fastapi import FastAPI, Depends, HTTPException, status, APIRouter
 from fastapi.responses import RedirectResponse
 from fastapi.middleware.cors import CORSMiddleware
 from sqlalchemy.orm import Session
@@ -311,7 +311,7 @@ def get_primary_wishlist(
     user: dict = Depends(get_current_user_data)
 ):
     wishlist = db.query(Wishlist).filter(
-        Wishlist.user_id ==user['id'],
+        Wishlist.user_id == int(user['id']),
         Wishlist.is_primary == True
     ).first()
 
@@ -323,7 +323,7 @@ def get_primary_wishlist(
     return wishlist
 
 @internal_router.get(
-    '/internal/wishlist/primary/{user_id}',
+    '/wishlist/primary/{user_id}',
     tags=['Internal'],
     response_model=WishlistResponse | None
 )
@@ -332,7 +332,7 @@ def get_primary_wishlist(
     db: Session = Depends(get_db),
 ):
     wishlist = db.query(Wishlist).filter(
-        Wishlist.user_id ==user_id,
+        Wishlist.user_id == user_id,
         Wishlist.is_primary == True
     ).first()
 

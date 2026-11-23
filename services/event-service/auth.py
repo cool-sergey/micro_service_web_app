@@ -5,6 +5,7 @@ from jwt import PyJWTError
 from fastapi import HTTPException, status, Depends
 from fastapi.security import HTTPBearer
 from config import settings
+import enum
 
 security = HTTPBearer()
 
@@ -23,7 +24,7 @@ def verify_token(token: str) -> dict:
             detail = 'Недействительный токен'
         )
 
-def get_current_user_data(token: str = Depends(security)) -> int:
+def get_current_user_data(token: str = Depends(security)) -> dict:
     
     payload = verify_token(token.credentials)
     user_id = payload.get('sub')
@@ -40,8 +41,8 @@ def get_current_user_data(token: str = Depends(security)) -> int:
         'role': user_role
     }
 
-def requir_organizer(user: dict = Depends(get_current_user_data)):
-    if user['role'] in (UserRole.ORGANIZER, UserRole.ORGANIZER):
+def requir_organizer(user: dict = Depends(get_current_user_data)) -> dict:
+    if user['role'] not in (UserRole.ORGANIZER, UserRole.ADMIN):
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail='У вас нет прав организатора'

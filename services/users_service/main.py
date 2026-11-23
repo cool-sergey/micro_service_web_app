@@ -415,7 +415,7 @@ def make_organizer(
     
 
 @internal_router.get(
-    '/internal/users/{users_id}',
+    '/users/{users_id}',
     response_model=UserResponse,
     tags=['Internal']
 )
