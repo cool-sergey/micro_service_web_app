@@ -2,7 +2,6 @@
 __pycache__/
 .vscode/
 uploads
-.env
 events.db
 users.db
 wishlist.db

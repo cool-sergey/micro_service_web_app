@@ -1,0 +1,147 @@
+services:
+
+  users_service:
+    build: ./services/users_service
+    env_file:
+      - ./services/users_service/.env
+    depends_on:
+      postgres-users:
+        condition: service_healthy
+      redis-users:
+        condition: service_started
+    ports:
+      - "8001:8000"
+    networks:
+      - app-network
+
+  postgres-users:
+    image: postgres:16
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=users_db
+    volumes:
+      - db-data-1:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d users_db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis-users:
+    image: redis:7-alpine
+    volumes:
+      - redis-data-1:/data
+    networks:
+      - app-network
+
+  ##### WISHLIST
+  wishlists_service:
+    build: ./services/wishlistst-service
+    env_file:
+      - ./services/wishlistst-service/.env
+    depends_on:
+      postgres-wishlist:
+        condition: service_healthy
+    ports:
+      - "8002:8000"
+    networks:
+      - app-network
+
+  postgres-wishlist:
+    image: postgres:16
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=wishlist_db
+    volumes:
+      - db-data-2:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d wishlist_db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  ###### EVENT
+  events_service:
+    build: ./services/event-service
+    env_file:
+      - ./services/event-service/.env
+    depends_on:
+      postgres-event:
+        condition: service_healthy
+      redis-event:
+        condition: service_started
+    ports:
+      - "8003:8000"
+    networks:
+      - app-network
+
+  postgres-event:
+    image: postgres:16
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=events_db
+    volumes:
+      - db-data-3:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d events_db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  redis-event:
+    image: redis:7-alpine
+    volumes:
+      - redis-data-2:/data
+    networks:
+      - app-network
+
+  ##### CHAT
+
+  chat_service:
+    build: ./services/chat-service
+    env_file:
+      - ./services/chat-service/.env
+    depends_on:
+      postgres-chat:
+        condition: service_healthy
+    ports:
+      - "8004:8000"
+    networks:
+      - app-network
+
+  postgres-chat:
+    image: postgres:16
+    environment:
+      - POSTGRES_USER=postgres
+      - POSTGRES_PASSWORD=password
+      - POSTGRES_DB=chat_db
+    volumes:
+      - db-data-4:/var/lib/postgresql/data
+    networks:
+      - app-network
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U postgres -d chat_db" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+networks:
+  app-network:
+    driver: bridge
+
+volumes:
+  db-data-1:
+  db-data-2:
+  db-data-3:
+  db-data-4:
+  redis-data-1:
+  redis-data-2:

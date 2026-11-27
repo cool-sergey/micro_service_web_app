@@ -178,7 +178,7 @@ async def accept_ivitation(
             detail='Мероприятие не найдено или не в статусе жеребьевки'
         )
 
-    if redis_client.hexists(f'invite:{user['id']}', event_id) != 1:
+    if redis_client.hexists(f"invite:{user['id']}", event_id) != 1:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail='Приглашение не найдено'
@@ -208,7 +208,7 @@ async def accept_ivitation(
     ))
     db.commit()
     
-    redis_client.hdel(f'invite:{user['id']}', event_id)
+    redis_client.hdel(f"invite:{user['id']}", event_id)
 
     return {
         'event': event_id,
