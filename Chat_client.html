@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Chat Test</title>
+    <style>
+        body { font-family: sans-serif; max-width: 700px; margin: 20px auto; }
+        #messages { border: 1px solid #ccc; height: 400px; overflow-y: scroll; padding: 10px; margin-bottom: 10px; background: #f9f9f9; }
+        .msg { margin: 5px 0; padding: 8px; border-radius: 6px; max-width: 80%; word-wrap: break-word; }
+        .mine { background: #d1e7ff; margin-left: auto; text-align: right; }
+        .other { background: #e2e2e2; margin-right: auto; text-align: left; }
+        .system { color: #888; font-style: italic; font-size: 0.9em; text-align: center; max-width: 100%; }
+        #controls { display: flex; gap: 5px; }
+        input { padding: 8px; }
+        #msgInput { flex: 1; }
+    </style>
+</head>
+<body>
+    <h1>WebSocket Chat Test</h1>
+
+    <div style="margin-bottom: 20px; background: #eee; padding: 10px; border-radius: 5px;">
+        <label>Room ID: <input id="roomId" placeholder="room-uuid" size="40"></label><br><br>
+        <label>Token: <input id="token" placeholder="access_token" size="60"></label><br><br>
+        <button onclick="connect()">Connect</button>
+        <button onclick="disconnect()">Disconnect</button>
+    </div>
+
+    <div id="messages"></div>
+    
+    <div id="controls">
+        <input id="msgInput" placeholder="Type a message..." autocomplete="off" disabled>
+        <button onclick="send()" id="sendBtn" disabled>Send</button>
+    </div>
+
+    <script>
+        let ws = null;
+
+        function log(text, cls = 'system') {
+            const div = document.getElementById('messages');
+            const p = document.createElement('div');
+            p.className = 'msg ' + cls;
+            p.textContent = text;
+            div.appendChild(p);
+            div.scrollTop = div.scrollHeight;
+        }
+
+        function connect() {
+            const roomId = document.getElementById('roomId').value.trim();
+            const token = document.getElementById('token').value.trim();
+            
+            if (!roomId || !token) { 
+                alert('Введи room_id и token'); 
+                return; 
+            }
+            
+            if (ws) ws.close();
+            
+            const url = `ws://localhost:8004/ws/rooms/${roomId}?token=${encodeURIComponent(token)}`;
+            log(`Подключение к комнате...`);
+            ws = new WebSocket(url);
+
+            ws.onopen = () => {
+                log('✅ Успешно подключено');
+                document.getElementById('msgInput').disabled = false;
+                document.getElementById('sendBtn').disabled = false;
+                document.getElementById('msgInput').focus();
+            };
+
+            ws.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+                    
+                    // Сервер присылает JSON: {"sender_id": 2, "body": "текст"}
+                    // Если сервер присылает что-то другое, мы просто выведем это
+                    if (data.sender_id !== undefined && data.body !== undefined) {
+                        // Пытаемся понять, моё это сообщение или нет.
+                        // Для этого можно использовать флаг от сервера (если он есть)
+                        // Или просто выводить сообщения сервера слева (other).
+                        // Чтобы "мои" были справа, сервер должен присылать флаг is_mine,
+                        // либо мы должны расшифровать JWT. Пока сделаем "other".
+                        
+                        const isMine = data.is_mine === true; // если бэкенд добавит это поле
+                        const cls = isMine ? 'mine' : 'other';
+                        
+                        log(`[User ${data.sender_id}]: ${data.body}`, cls);
+                    } else {
+                        log(`📩 ${event.data}`, 'other');
+                    }
+                } catch {
+                    // Если сервер прислал просто строку, а не JSON
+                    log(`📩 ${event.data}`, 'other');
+                }
+            };
+
+            ws.onerror = (e) => log('❌ Ошибка соединения');
+            
+            ws.onclose = (e) => {
+                log(`🔌 Соединение закрыто (код: ${e.code})`);
+                document.getElementById('msgInput').disabled = true;
+                document.getElementById('sendBtn').disabled = true;
+                ws = null;
+            };
+        }
+
+        function disconnect() {
+            if (ws) { 
+                ws.close(); 
+                ws = null; 
+            }
+        }
+
+        function send() {
+            const input = document.getElementById('msgInput');
+            const text = input.value.trim();
+            
+            if (!text || !ws || ws.readyState !== WebSocket.OPEN) return;
+
+            // ВАЖНО: Отправляем на сервер JSON, а не просто строку!
+            // Если ваш сервер в Python использует receive_text(), то отправьте просто text.
+            // Если receive_json(), то JSON.stringify({ body: text }).
+            
+            // Предполагаю, что сервер ждет JSON вида {"body": "..."} 
+            ws.send(text);  
+            
+            // ❌ УБРАНО дублирование: мы больше не пишем локально, 
+            // сервер пришлет сообщение обратно, и мы его покажем в onmessage.
+            
+            input.value = '';
+            input.focus();
+        }
+
+        document.getElementById('msgInput').addEventListener('keydown', (e) => {
+            if (e.key === 'Enter') send();
+        });
+    </script>
+</body>
+</html>
